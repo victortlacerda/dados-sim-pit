@@ -1,0 +1,11 @@
+# ambiente virtual criado pelo 00_instalar.bat
+.venv/
+# bancos grandes gerados localmente (regeneráveis pela semente)
+banco_pit/
+banco_*/
+# registros de execução
+logs/
+# caches do Python
+__pycache__/
+*.pyc
+.pytest_cache/

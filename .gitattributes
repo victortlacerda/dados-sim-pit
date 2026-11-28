@@ -1,0 +1,4 @@
+# .bat precisam de CRLF para o cmd do Windows
+*.bat text eol=crlf
+*.npz binary
+*.png binary
