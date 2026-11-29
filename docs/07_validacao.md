@@ -59,8 +59,11 @@ campo simulado (SNR ≥ 22 dB, ou seja, cerca de 8 %).
 | `test_reprodutibilidade_pela_semente` | mesma semente → mesma amostra, bit a bit |
 | `test_coeficiente_reflexao_teorico` | fórmulas de β e R da seção 3.3 |
 | `test_faixas_do_metodo_beta` | faixas de Rausche e Goble |
+| `test_split_por_estaca_sem_vazamento` | nenhuma estaca em dois splits; classes e splits nas proporções certas |
+| `test_sobol_dentro_das_faixas` | o plano Sobol respeita todas as faixas da `Config` |
+| `test_realizacoes_mesma_fisica_ruido_diferente` | K ensaios: mesma estaca, ruídos diferentes |
 
-Resultado atual: **7 passed**.
+Resultado atual: **10 passed**.
 
 ## 7.5 O que ainda não foi validado
 

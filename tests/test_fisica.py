@@ -62,3 +62,40 @@ def test_faixas_do_metodo_beta():
     assert sp.faixa_beta(0.7) == "dano"
     assert sp.faixa_beta(0.5) == "ruptura"
     assert sp.faixa_beta(1.3) == "aumento"
+
+
+def test_split_por_estaca_sem_vazamento():
+    """O plano divide por ESTACA: nenhum grupo em mais de um split, classes balanceadas."""
+    cfg = sp.Config(seed=7)
+    tarefas = sp.planejar(cfg, 500)
+    assert len(tarefas) == 500
+    assert len({t[0] for t in tarefas}) == 500            # grupos únicos
+    from collections import Counter
+    cont = Counter(t[2] for t in tarefas)
+    assert set(cont.values()) == {100}                    # 100 por classe
+    sp_ = Counter(t[4] for t in tarefas)
+    assert sp_["teste"] == 50 and sp_["val"] == 50 and sp_["treino"] == 400
+
+
+def test_sobol_dentro_das_faixas():
+    """Vetores Sobol em [0,1) e parâmetros mapeados dentro das faixas da Config."""
+    cfg = sp.Config(seed=3)
+    for g, seed, classe, u, split in sp.planejar(cfg, 50):
+        assert all(0.0 <= x < 1.0 for x in u)
+        rng = np.random.default_rng(seed)
+        est = sp.sortear_estaca(rng, cfg, u)
+        assert cfg.L_min <= est["L"] <= cfg.L_max and 5 <= est["L"] / est["D"] <= cfg.LD_max
+        d = sp.sortear_defeito(rng, cfg, classe, est["L"], u)
+        if classe != "integra":
+            assert cfg.z_min <= d["z0"] + d["comp"] / 2 <= cfg.z_max_rel * est["L"]
+
+
+def test_realizacoes_mesma_fisica_ruido_diferente():
+    """K ensaios da mesma estaca: rótulos físicos iguais, sinais diferentes."""
+    cfg = sp.asdict(sp.Config(realizacoes=3))
+    saida = sp.gerar_grupo((0, 99, "estriccao", None, cfg, "treino"))
+    assert len(saida) == 3
+    r0, r1 = saida[0][2], saida[1][2]
+    for campo in ("L", "D", "c", "severidade", "z_topo_defeito", "perfil_solo"):
+        assert r0[campo] == r1[campo]
+    assert not np.array_equal(saida[0][0], saida[1][0])

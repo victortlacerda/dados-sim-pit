@@ -4,26 +4,48 @@ Gerado por `03_gerar_banco.bat` ou `python simulador_pit.py gerar --n N --saida 
 
 ## 6.1 Arquivos
 
+```
+banco_pit/
+├── config.json            # Config completa + n_estacas (reprodutibilidade e retomada)
+├── eixos.npz              # z_rel (512), t (1250), classes (5)
+├── rotulos.csv            # todos os rótulos, uma linha por SINAL, na ordem de id
+└── partes/
+    ├── parte_0000.npz     # sinais das estacas 0–1999 (× K ensaios)
+    ├── rotulos_0000.csv   # rótulos dessas linhas
+    └── …
+```
+
 | Arquivo | Conteúdo |
 |---|---|
-| `sinais.npz` | arrays numpy compactados (ver 6.2) |
-| `rotulos.csv` | uma linha por amostra, na mesma ordem dos arrays (ver 6.3) |
-| `config.json` | a `Config` completa usada: faixas, semente, discretização |
-| `resultados_baseline/` | criada pelo `04_baseline.bat` (ver [08](08_resultados.md)) |
+| `partes/parte_XXXX.npz` | sinais de `tam_parte` estacas × K ensaios (ver 6.2) |
+| `partes/rotulos_XXXX.csv` | rótulos da parte, na mesma ordem |
+| `rotulos.csv` | todas as partes juntas (montado no fim da geração) |
+| `eixos.npz` | eixos comuns: `z_rel`, `t`, `classes` |
+| `config.json` | a `Config` completa usada e o número de estacas |
+| `resultados_baseline/` | criada pelo `04_baseline.bat` e pelo `06_curva_aprendizado.bat` |
 
-O banco de exemplo `dados/amostra_500/` (500 amostras, 100 por classe, semente 2026) está no
-repositório para quem quer explorar sem gerar nada.
+**Por que em partes?**
 
-## 6.2 `sinais.npz`
+1. A geração pode ser **interrompida e retomada**: uma parte pronta nunca é refeita.
+2. Nenhum passo precisa ter o banco inteiro na memória.
+
+Ler com `carregar_banco(pasta, split=..., tempo=...)` (ver 6.5).
+
+O banco de exemplo `dados/amostra_500/` (formato antigo, com um único `sinais.npz`; 500
+amostras, 100 por classe, semente 2026) está no repositório para quem quer explorar sem gerar
+nada. O `carregar_banco` lê os dois formatos.
+
+## 6.2 `parte_XXXX.npz`
 
 | Chave | Forma | Tipo | Descrição |
 |---|---|---|---|
-| `X_refl` | (N, 512) | float32 | refletograma amplificado, normalizado pelo pico do impacto |
-| `X_tempo` | (N, 1250) | float32 | velocidade normalizada **sem ganho**, 25 ms a 50 kHz |
-| `y` | (N,) | int64 | classe (0 a 4) |
-| `z_rel` | (512,) | float32 | eixo de `X_refl`: z / L_declarado, de 0 a 1,30 |
-| `t` | (1250,) | float32 | eixo de `X_tempo`, em segundos |
-| `classes` | (5,) | str | nomes das classes, na ordem do id |
+| `X_refl` | (n, 512) | float16 ou float32 | refletograma amplificado, normalizado pelo pico do impacto |
+| `X_tempo` | (n, 1250) | idem | velocidade normalizada **sem ganho**, 25 ms a 50 kHz (ausente com `--sem-tempo`) |
+| `y` | (n,) | int64 | classe (0 a 4) |
+| `id` | (n,) | int64 | id global do sinal, igual à coluna `id` do CSV |
+
+O float16 tem cerca de 3 dígitos significativos, mais do que suficiente para sinais com SNR de
+22 a 45 dB, e ocupa metade do espaço. O `carregar_banco` devolve tudo em float32.
 
 ## 6.3 `rotulos.csv` — dicionário de colunas
 
@@ -31,10 +53,14 @@ repositório para quem quer explorar sem gerar nada.
 
 | Coluna | Unidade | Descrição |
 |---|---|---|
-| `id` | — | índice da amostra (= linha nos arrays) |
-| `seed` | — | semente da amostra: refaz exatamente esta estaca |
+| `id` | — | id global do **sinal** (= linha no banco) |
+| `realizacao` | — | nº do ensaio sobre a mesma estaca (0 a K − 1) |
+| `grupo` | — | id da **estaca** simulada; os K ensaios de uma estaca têm o mesmo grupo |
+| `split` | — | `treino`, `val` ou `teste`, sorteado por estaca |
+| `seed` | — | semente da estaca: refaz exatamente a física e os K ensaios |
 | `classe` | — | `integra`, `estriccao`, `bulbo`, `trinca`, `junta_fria` |
 | `classe_id` | — | 0 a 4 |
+| `perfil` | — | perfil de faixas: `padrao` ou `ood_*` ([11](11_amostragem.md)) |
 
 ### Defeito (vazio/NaN ou 0 na estaca íntegra)
 
@@ -90,19 +116,23 @@ repositório para quem quer explorar sem gerar nada.
 
 ## 6.4 Reprodutibilidade
 
-- A **semente mestre** (`--seed`, padrão 12345) define a ordem das classes e a semente de cada
-  amostra.
-- A **semente da amostra** (`seed` no CSV) define tudo o mais: estaca, solo, defeito, golpe,
-  ruído e erros do operador.
-- A mesma configuração e a mesma semente dão **bit a bit** o mesmo banco, independentemente do
-  número de processos. Isso é coberto pelo teste `test_reprodutibilidade_pela_semente`.
+- A **semente mestre** (`--seed`, padrão 12345) define a ordem das classes, o plano Sobol, o
+  split e a semente de cada estaca.
+- A **semente da estaca** (`seed` no CSV) define o resto: o solo e os demais parâmetros
+  aleatórios (fluxo `[seed, 0]`) e o ruído e os erros do operador de cada ensaio k (fluxo
+  `[seed, 1, k]`).
+- A mesma configuração, o mesmo N e a mesma semente dão **bit a bit** o mesmo banco,
+  independentemente do número de processos. Isso é coberto pelo teste
+  `test_reprodutibilidade_pela_semente`.
 
-Para refazer uma amostra isolada:
+Para refazer uma estaca isolada, com todos os seus ensaios:
 
 ```python
 import simulador_pit as sp, json
-cfg = json.load(open("banco_pit/config.json"))
-idx, refl, sinal, rot = sp.gerar_amostra((0, SEED_DA_LINHA, "trinca", cfg))
+cfg = json.load(open("banco_pit/config.json")); cfg.pop("n_estacas")
+plano = sp.planejar(sp.Config(**cfg), N_ESTACAS)       # o mesmo plano do banco
+grupo, seed, classe, u, split = plano[GRUPO]
+ensaios = sp.gerar_grupo((grupo, seed, classe, u, cfg, split))   # lista de (refl, sinal, rot)
 ```
 
 ## 6.5 Sugestões de uso
@@ -111,5 +141,18 @@ idx, refl, sinal, rot = sp.gerar_amostra((0, SEED_DA_LINHA, "trinca", cfg))
 - **Regressão** de `beta_RG`, `z_rel_defeito` ou `severidade`.
 - **Estratificação da avaliação** por `comp_sobre_lambda`, `C_fuste_Z0`, `snr_db` e
   `solo_dominante`, para mostrar **onde** o classificador falha.
-- **Divisão treino/teste** sempre estratificada pela classe. Para testar generalização, separe
+- **Divisão treino/teste:** use a coluna `split`, que já é por estaca. **Nunca** sorteie a
+  divisão por linha, porque os K ensaios da mesma estaca vazariam do treino para o teste.
+  Para testar generalização, use os bancos `banco_ood_*` ([11](11_amostragem.md)) ou separe
   por solo (por exemplo, treine sem `argila_mole` e teste só nela).
+
+## 6.6 Carregar no Python
+
+```python
+import simulador_pit as sp
+tr = sp.carregar_banco("banco_pit", split="treino")              # X_refl, y, rot
+va = sp.carregar_banco("banco_pit", split="val")
+te = sp.carregar_banco("banco_pit", split="teste", tempo=True)   # + X_tempo
+# todas as colunas do CSV (análises):
+import pandas as pd; rot = pd.read_csv("banco_pit/rotulos.csv")
+```

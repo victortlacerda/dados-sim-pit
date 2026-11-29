@@ -2,9 +2,14 @@
 
 ## 8.1 Classificador de referência (baseline)
 
+> Esta seção registra o **primeiro** baseline, feito antes do plano de amostragem do
+> capítulo 11 (sorteio aleatório, sem ensaios repetidos, divisão por linha). Os resultados com
+> o banco robusto, a curva de aprendizado e os testes fora da distribuição estão em
+> [11_amostragem.md](11_amostragem.md).
+
 **Configuração:**
 
-- banco de 4 000 amostras (800 por classe, semente 12345, `Config` padrão);
+- banco de 4 000 amostras (800 por classe, semente 12345, sorteio aleatório);
 - divisão 75/25 estratificada;
 - Random Forest com 300 árvores;
 - entrada: `X_refl` bruto (512 pontos), sem nenhuma engenharia de atributos.

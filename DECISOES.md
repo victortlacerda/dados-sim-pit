@@ -94,3 +94,50 @@ o cmd não tem problema de codificação.
 **Motivo:** os arquivos são grandes (cerca de 6,5 MB por 1 000 amostras) e o banco é
 reproduzível bit a bit pela semente.
 **Onde:** `.gitignore`; [docs/06, seção 6.4](docs/06_banco_de_dados.md).
+
+### D15 — Custo real de 50 ms por estaca (correção)
+**Data:** 2026-11-28
+**Decisão:** a documentação passou a usar cerca de 50 ms por estaca por núcleo.
+**Motivo:** o valor anterior (20 ms) foi estimado num caso curto. A medição em 20 000 estacas
+com L de 6 a 24 m deu 48 ms.
+**Onde:** [docs/02, seção 2.8](docs/02_modelo_numerico.md); [docs/11, seção 11.7](docs/11_amostragem.md).
+
+### D16 — Banco padrão de 100 000 estacas
+**Decisão:** o plano padrão passou de 20 000 amostras para 100 000 estacas × 3 ensaios.
+**Motivo:** a curva de aprendizado ainda sobe a cada vez que o treino dobra, até 16 000
+sinais, e uma CNN precisa de mais dados que o Random Forest.
+**Onde:** `03_gerar_banco.bat`, `RODAR_TUDO.bat`; [docs/11, seção 11.2](docs/11_amostragem.md).
+
+### D17 — Amostragem Sobol embaralhada, separada por classe
+**Decisão:** os 9 parâmetros contínuos principais vêm de um plano Sobol de baixa discrepância.
+**Motivo:** com 9 dimensões, o sorteio aleatório deixa regiões mal cobertas, e o Sobol cobre o
+espaço de forma quase uniforme com o mesmo custo. O D é escolhido entre os diâmetros válidos
+para o L sorteado, em vez de rejeição.
+**Onde:** `DIM_SOBOL`, `planejar`, `sortear_*`; [docs/11, seção 11.3](docs/11_amostragem.md).
+
+### D18 — K ensaios por estaca, com divisão por estaca
+**Decisão:** a física é resolvida uma vez e o equipamento e o operador virtuais rodam K vezes
+(padrão K = 3). O split é sorteado por estaca (`grupo`).
+**Motivo:** medido: de 1 para 2 ensaios, o acerto vai de 0,426 para 0,474, com custo extra de
+cerca de 6 %. Sortear o split por linha vazaria a mesma estaca para o teste.
+**Onde:** `gerar_grupo`, `planejar`; [docs/11, seções 11.4–11.5](docs/11_amostragem.md).
+
+### D19 — Conjuntos de teste fora da distribuição
+**Decisão:** perfis `ood_ruido`, `ood_geometria` e `ood_solo`, gerados à parte, que nunca entram
+no treino.
+**Motivo:** medir robustez, e não só o acerto nas condições do treino. Primeiro resultado:
+0,426 → 0,326 com ruído forte.
+**Onde:** `PERFIS`, `07_gerar_testes_ood.bat`, `baseline --ood`; [docs/11, seção 11.6](docs/11_amostragem.md).
+
+### D20 — Gravação em partes, float16 e retomada
+**Decisão:** o banco é gravado em partes de 2 000 estacas, com gravação atômica e retomada
+automática. Os sinais vão em float16. O `config.json` impede misturar configurações na mesma
+pasta.
+**Motivo:** 300 000 sinais em float32 ocupariam cerca de 2 GB de RAM numa única matriz, e uma
+geração longa precisa sobreviver a interrupções.
+**Onde:** `cmd_gerar`, `carregar_banco`; [docs/06](docs/06_banco_de_dados.md).
+
+### D21 — Curva de aprendizado como critério de suficiência
+**Decisão:** comando `curva` e `06_curva_aprendizado.bat`, que dizem se mais dados ainda ajudam.
+**Motivo:** responder "o banco é grande o bastante?" com medição, e não com opinião.
+**Onde:** `cmd_curva`; [docs/11, seção 11.2](docs/11_amostragem.md).

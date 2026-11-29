@@ -15,8 +15,11 @@ defeito, variando a profundidade, a severidade, o solo e as condições do ensai
 | Passo | Arquivo | O que faz |
 |---|---|---|
 | 1 | `00_instalar.bat` | cria o ambiente Python `.venv` e instala as bibliotecas (só na 1ª vez) |
-| 2 | `RODAR_TUDO.bat` | testes → validação física → figuras → banco de 20 000 amostras → classificador de referência |
-| 3 | abrir `banco_pit\` | `sinais.npz` (sinais), `rotulos.csv` (rótulos), `config.json` (configuração) |
+| 2 | `RODAR_TUDO.bat` | testes → validação física → figuras → **banco de 100 000 estacas × 3 ensaios = 300 000 sinais** → testes fora da distribuição → classificador de referência → curva de aprendizado |
+| 3 | abrir `banco_pit\` | `partes\` (sinais), `rotulos.csv` (rótulos), `config.json` (configuração) |
+
+Com 7 núcleos livres, a geração leva cerca de 12 minutos. Ela **pode ser interrompida** e
+retomada: basta rodar de novo, e as partes prontas são puladas.
 
 Passo a passo detalhado, com o que esperar de cada etapa: [docs/00_guia_rapido.md](docs/00_guia_rapido.md).
 
@@ -27,9 +30,11 @@ Todos os `.bat` ficam na raiz da pasta:
 | `00_instalar.bat` | instala (uma vez) |
 | `01_validar.bat` | checagens físicas do modelo |
 | `02_figuras.bat` | figuras didáticas em `figs\` |
-| `03_gerar_banco.bat` | gera o banco (pergunta o nº de amostras) |
-| `04_baseline.bat` | Random Forest de referência + gráfico de detectabilidade |
+| `03_gerar_banco.bat` | gera o banco principal (pergunta nº de estacas e de ensaios; Enter = 100 000 × 3) |
+| `04_baseline.bat` | Random Forest de referência: teste + bancos fora da distribuição + detectabilidade |
 | `05_testes.bat` | testes automáticos (pytest) |
+| `06_curva_aprendizado.bat` | diz se o banco é grande o bastante |
+| `07_gerar_testes_ood.bat` | três bancos de teste fora da distribuição (ruído, geometria, solo) |
 | `RODAR_TUDO.bat` | tudo em sequência, sem perguntas, com registros em `logs\` |
 | `99_github.bat` | liga a pasta ao GitHub e envia as mudanças |
 | `_ambiente.bat` | auxiliar (chamado pelos outros; não precisa rodar) |
@@ -53,6 +58,7 @@ Em Linux/macOS, os mesmos comandos: `python simulador_pit.py validar | exemplos 
 | [08 — Resultados](docs/08_resultados.md) | classificador de referência e detectabilidade |
 | [09 — Limitações e próximos passos](docs/09_limitacoes_e_proximos_passos.md) | o que o modelo não representa e roteiro do artigo |
 | [10 — Referências](docs/10_referencias.md) | bibliografia, com o que foi tirado de cada uma |
+| [11 — Plano de amostragem](docs/11_amostragem.md) | **quantos dados e como sorteá-los**: Sobol, ensaios repetidos, split por estaca, testes OOD, curva de aprendizado |
 | [DECISOES.md](DECISOES.md) | registro de todas as decisões e correções, com o motivo |
 
 ---
@@ -83,17 +89,20 @@ dados-sim-pit/
 ├── tests/test_fisica.py    # testes automáticos
 ├── figs/                   # figuras usadas na documentação
 ├── dados/amostra_500/      # banco pequeno de exemplo (500 amostras, semente 2026)
-├── docs/                   # documentação didática (capítulos 00–10)
+├── docs/                   # documentação didática (capítulos 00–11)
 └── DECISOES.md             # registro de decisões
 ```
 
-Os bancos grandes (`banco_pit/`) **não** vão para o GitHub. Eles podem ser refeitos de forma
-idêntica, porque a semente fica gravada em `config.json` e em cada linha de `rotulos.csv`.
+Os bancos grandes (`banco_pit/`, `banco_ood_*/`) **não** vão para o GitHub. Eles podem ser
+refeitos de forma idêntica, porque a semente fica gravada em `config.json` e em cada linha de
+`rotulos.csv`.
 
 ## Situação atual
 
 - Validação física: **OK** (chegada da ponta em 2L/c com erro de 0,00 %, sinais das reflexões
   corretos e convergência da malha < 0,4 %). Ver [docs/07](docs/07_validacao.md).
-- Classificador de referência (Random Forest sobre o refletograma bruto, 4 000 amostras):
-  **43,7 %** de acerto em 5 classes (acaso = 20 %). Ver [docs/08](docs/08_resultados.md). Esse
-  número é um piso, não uma meta.
+- Classificador de referência (Random Forest sobre o refletograma bruto): de 35 % a 47 % de
+  acerto em 5 classes conforme o tamanho do treino (1 k a 16 k sinais) (acaso = 20 %), **ainda subindo** com mais
+  dados. Por isso o banco padrão tem 10⁵ estacas. Ver [docs/11](docs/11_amostragem.md).
+- Robustez: com ruído mais forte que o do treino, o acerto cai de 42,6 % para 32,6 %. É o
+  principal desafio para modelos melhores. Ver [docs/11, seção 11.6](docs/11_amostragem.md).

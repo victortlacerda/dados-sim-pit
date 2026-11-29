@@ -130,33 +130,93 @@ class Config:
     n_z: int = 512                 # nº de pontos do refletograma
     z_rel_max: float = 1.30        # refletograma vai de z/L = 0 até 1,30
     t_janela_ms: float = 25.0      # duração do sinal no tempo gravado
-    # --- banco de dados -----------------------------------------------------
+    # --- banco de dados (docs/11_amostragem.md) ---------------------------------
     classes: tuple = tuple(CLASSES)
     pesos_classes: tuple | None = None   # None = classes balanceadas
     seed: int = 12345              # semente mestre (reprodutibilidade)
+    amostragem: str = "sobol"      # "sobol" (quase-aleatório, recomendado) ou "aleatoria"
+    realizacoes: int = 1           # nº de ensaios (ruído/operador diferentes) por estaca simulada
+    frac_val: float = 0.10         # fração das ESTACAS para validação
+    frac_teste: float = 0.10       # fração das ESTACAS para teste
+    tam_parte: int = 2000          # estacas por arquivo parte_XXXX.npz
+    float16: bool = False          # grava os sinais em float16 (metade do espaço)
+    sem_tempo: bool = False        # não grava X_tempo (economiza ~70 % do espaço)
+    perfil: str = "padrao"         # perfil de faixas (PERFIS), p.ex. conjuntos fora da distribuição
+
+
+# Perfis: alterações nas faixas da Config para criar conjuntos de teste FORA da
+# distribuição de treino (OOD). Servem para medir robustez (docs/11_amostragem.md).
+PERFIS = {
+    "padrao": {},
+    "ood_ruido": dict(snr_db=(12.0, 22.0), modo_cabeca_rel=(0.08, 0.15),
+                      deriva_rel=(0.03, 0.06), erro_c=0.08),
+    "ood_geometria": dict(L_min=24.0, L_max=32.0, LD_max=60.0),
+    "ood_solo": dict(amort_novak=(0.40, 0.60), p_rocha_ponta=0.40),
+}
+
+
+def config_do_perfil(perfil="padrao", **extra):
+    """Config padrão + alterações do perfil + argumentos extras."""
+    if perfil not in PERFIS:
+        sys.exit(f"perfil desconhecido: {perfil}. Opções: {', '.join(PERFIS)}")
+    kw = dict(PERFIS[perfil])
+    kw.update(extra)
+    return Config(perfil=perfil, **kw)
 
 
 # ===========================================================================
-# 2. SORTEIO DOS PARÂMETROS
+# 2. SORTEIO DOS PARÂMETROS (docs/11_amostragem.md)
+# ---------------------------------------------------------------------------
+# Cada parâmetro contínuo importante pode vir de uma coordenada u ∈ [0, 1) de um
+# plano de experimentos quase-aleatório (Sobol). Assim o espaço de parâmetros é
+# coberto de forma muito mais uniforme do que com sorteio aleatório puro.
+# Se u não for dado (None), o parâmetro é sorteado com o gerador rng.
+#
+# Dimensões do plano Sobol (DIM_SOBOL = 9):
+#   0 L        1 D        2 c          3 posição do defeito   4 severidade
+#   5 comprimento do defeito           6 duração do golpe     7 amort_novak
+#   8 transição do defeito
 # ===========================================================================
+DIM_SOBOL = 9
+
+
 def _u(rng, ab):
     """Sorteio uniforme no intervalo ab = (a, b)."""
     return float(rng.uniform(ab[0], ab[1]))
 
 
-def sortear_estaca(rng, cfg: Config):
-    """Sorteia L, D e o concreto. E é obtido de c e rho:  E = rho * c²."""
-    for _ in range(100):
-        L = _u(rng, (cfg.L_min, cfg.L_max))
-        D = float(rng.choice(DIAMETROS))
-        if 5 <= L / D <= cfg.LD_max:          # rejeita esbeltez fora da faixa
-            break
-    c = _u(rng, (cfg.c_min, cfg.c_max))
+def _q(u, ab, rng=None, log=False):
+    """
+    Leva u ∈ [0, 1) para o intervalo ab = (a, b); com log=True, a escala é logarítmica.
+    Se u for None, sorteia com rng (uniforme ou log-uniforme).
+    """
+    if u is None:
+        u = float(rng.random())
+    if log:
+        return float(np.exp(np.log(ab[0]) + u * (np.log(ab[1]) - np.log(ab[0]))))
+    return float(ab[0] + u * (ab[1] - ab[0]))
+
+
+def _uk(u, k):
+    """Coordenada k do vetor Sobol, ou None se não há plano."""
+    return None if u is None else float(u[k])
+
+
+def sortear_estaca(rng, cfg: Config, u=None):
+    """
+    Sorteia L, D e o concreto. E é obtido de c e rho:  E = rho * c².
+    D é escolhido entre os diâmetros comerciais que dão 5 ≤ L/D ≤ LD_max.
+    """
+    L = _q(_uk(u, 0), (cfg.L_min, cfg.L_max), rng)
+    validos = [D for D in DIAMETROS if 5 <= L / D <= cfg.LD_max] or [min(DIAMETROS)]
+    uD = _uk(u, 1)
+    D = float(validos[min(len(validos) - 1, int((uD if uD is not None else rng.random()) * len(validos)))])
+    c = _q(_uk(u, 2), (cfg.c_min, cfg.c_max), rng)
     rho = _u(rng, (2350.0, 2450.0))
     return dict(L=L, D=D, c=c, rho=rho, E=rho * c * c)
 
 
-def sortear_solo(rng, cfg: Config, L):
+def sortear_solo(rng, cfg: Config, L, u=None):
     """
     Sorteia o perfil de solo ao longo do fuste e o material da ponta.
     Retorna camadas [{tipo, z0, z1, vs, rho, nu}], ponta, tipo dominante
@@ -187,10 +247,10 @@ def sortear_solo(rng, cfg: Config, L):
         esp[cm["tipo"]] = esp.get(cm["tipo"], 0.0) + cm["z1"] - cm["z0"]
     dominante = max(esp, key=esp.get)
     return dict(camadas=camadas, ponta=ponta, dominante=dominante,
-                amort_novak=_u(rng, cfg.amort_novak))
+                amort_novak=_q(_uk(u, 7), cfg.amort_novak, rng))
 
 
-def sortear_defeito(rng, cfg: Config, classe, L):
+def sortear_defeito(rng, cfg: Config, classe, L, u=None):
     """
     Sorteia o defeito da classe pedida. Campos:
       z0        topo do defeito (m)
@@ -201,25 +261,25 @@ def sortear_defeito(rng, cfg: Config, classe, L):
     """
     if classe == "integra":
         return dict(tipo="integra", z0=np.nan, comp=0.0, sev=0.0, transicao=0.0)
+    us, uc, ut = _uk(u, 4), _uk(u, 5), _uk(u, 8)
     if classe == "estriccao":
-        sev, comp = _u(rng, cfg.estr_sev), _u(rng, cfg.estr_comp)
-        trans = _u(rng, (0.0, 0.35)) * comp
+        sev, comp = _q(us, cfg.estr_sev, rng), _q(uc, cfg.estr_comp, rng)
+        trans = _q(ut, (0.0, 0.35), rng) * comp
     elif classe == "bulbo":
-        sev, comp = _u(rng, cfg.bulbo_sev), _u(rng, cfg.bulbo_comp)
-        trans = _u(rng, (0.0, 0.35)) * comp
+        sev, comp = _q(us, cfg.bulbo_sev, rng), _q(uc, cfg.bulbo_comp, rng)
+        trans = _q(ut, (0.0, 0.35), rng) * comp
     elif classe == "trinca":
-        sev = _u(rng, cfg.trinca_sev)
-        a, b = np.log(cfg.trinca_esp[0]), np.log(cfg.trinca_esp[1])
-        comp = float(np.exp(rng.uniform(a, b)))   # log-uniforme: tantas de 3 mm quanto de 3 cm
+        sev = _q(us, cfg.trinca_sev, rng)
+        comp = _q(uc, cfg.trinca_esp, rng, log=True)  # log-uniforme: tantas de 3 mm quanto de 3 cm
         trans = 0.0
     elif classe == "junta_fria":
-        sev, comp = _u(rng, cfg.junta_sev), _u(rng, cfg.junta_esp)
-        trans = _u(rng, (0.0, 0.3)) * comp
+        sev, comp = _q(us, cfg.junta_sev, rng), _q(uc, cfg.junta_esp, rng)
+        trans = _q(ut, (0.0, 0.3), rng) * comp
     else:
         raise ValueError(f"classe desconhecida: {classe}")
     zc_min = cfg.z_min + comp / 2
     zc_max = max(zc_min + 1e-3, cfg.z_max_rel * L - comp / 2)
-    zc = _u(rng, (zc_min, zc_max))
+    zc = _q(_uk(u, 3), (zc_min, zc_max), rng)
     return dict(tipo=classe, z0=zc - comp / 2, comp=comp, sev=sev, transicao=trans)
 
 
@@ -497,37 +557,55 @@ def processar(t_sim, v_sim, est, mod, cfg: Config, rng, T_pulso, ruido=True):
 
 
 # ===========================================================================
-# 6. UMA AMOSTRA COMPLETA
+# 6. UMA ESTACA (GRUPO) COMPLETA
 # ===========================================================================
 def simular(est, solo, d, cfg: Config, rng, T_pulso=None, ruido=True):
     """Modelo + integração + processamento para uma estaca/solo/defeito dados."""
     if T_pulso is None:
         T_pulso = _u(rng, cfg.pulso_ms) * 1e-3
+    mod, t_sim, v_sim = simular_fisica(est, solo, d, cfg, T_pulso)
+    refl, sinal, info, bruto = processar(t_sim, v_sim, est, mod, cfg, rng, T_pulso, ruido)
+    return refl, sinal, info, bruto, mod, T_pulso
+
+
+def simular_fisica(est, solo, d, cfg: Config, T_pulso):
+    """Só a parte cara: monta o modelo e integra a equação da onda."""
     mod = montar_modelo(est, solo, d, cfg)
     # simula o suficiente para cobrir a janela fixa e z/L = z_rel_max mesmo com erro de c
     t_fim = max(cfg.t_janela_ms * 1e-3,
                 1.1 * 2 * cfg.z_rel_max * est["L"] / (est["c"] * (1 - 3 * cfg.erro_c)))
     t_sim, v_sim = integrar(mod, T_pulso, t_fim)
-    refl, sinal, info, bruto = processar(t_sim, v_sim, est, mod, cfg, rng, T_pulso, ruido)
-    return refl, sinal, info, bruto, mod, T_pulso
+    return mod, t_sim, v_sim
 
 
-def gerar_amostra(args):
-    """Gera a amostra idx a partir da sua semente. Retorna (idx, refletograma, sinal, rótulos)."""
-    idx, seed, classe, cfg_dict = args
+def gerar_grupo(args):
+    """
+    Gera UMA estaca simulada (um "grupo") e K realizações do ensaio sobre ela.
+
+    A física (a parte cara, ~50 ms) é resolvida uma vez só. Cada realização
+    repete apenas o equipamento e o operador virtuais (ruído, deriva, modo de
+    cabeça, c assumido, L declarado, ganho), como várias batidas na mesma estaca
+    em campo. Todas as realizações recebem o mesmo `grupo` e o mesmo `split`,
+    para que nunca haja a mesma estaca no treino e no teste (vazamento).
+
+    args = (grupo, seed, classe, u, cfg_dict, split)
+      u : vetor Sobol (DIM_SOBOL) ou None
+    Retorna lista de (refletograma, sinal, rótulos), uma por realização.
+    """
+    grupo, seed, classe, u, cfg_dict, split = args
     cfg = Config(**cfg_dict)
-    rng = np.random.default_rng(seed)
-    est = sortear_estaca(rng, cfg)
-    solo = sortear_solo(rng, cfg, est["L"])
-    d = sortear_defeito(rng, cfg, classe, est["L"])
-    refl, sinal, info, _, mod, T = simular(est, solo, d, cfg, rng)
+    rng = np.random.default_rng([seed, 0])            # fluxo da física
+    est = sortear_estaca(rng, cfg, u)
+    solo = sortear_solo(rng, cfg, est["L"], u)
+    d = sortear_defeito(rng, cfg, classe, est["L"], u)
+    T = _q(_uk(u, 6), cfg.pulso_ms, rng) * 1e-3
+    mod, t_sim, v_sim = simular_fisica(est, solo, d, cfg, T)
     r, R = impedancia_defeito(d)
     lam = est["c"] * T                                   # comprimento de onda do pulso (m)
     tem = classe != "integra"
     zc = d["z0"] + d["comp"] / 2 if tem else np.nan
-    # dicionário completo em docs/06_banco_de_dados.md
-    rot = dict(
-        id=idx, seed=seed, classe=classe, classe_id=CLASSES.index(classe),
+    base = dict(
+        grupo=grupo, split=split, seed=seed, classe=classe, classe_id=CLASSES.index(classe),
         z_topo_defeito=d["z0"], z_centro_defeito=zc,
         z_rel_defeito=zc / est["L"] if tem else np.nan,
         comprimento_defeito=d["comp"], severidade=d["sev"], transicao=d["transicao"],
@@ -539,74 +617,208 @@ def gerar_amostra(args):
         perfil_solo="|".join(f'{c["tipo"]}:{c["z0"]:.1f}-{c["z1"]:.1f}:{c["vs"]:.0f}'
                               for c in solo["camadas"]),
         ponta=solo["ponta"]["tipo"], vs_ponta=solo["ponta"]["vs"], amort_novak=solo["amort_novak"],
-        C_fuste_Z0=mod["C_fuste"] / mod["Z0"],
-        snr_db=info["snr_db"], deriva=info["deriva"], modo_cabeca=info["modo_cabeca"],
-        c_assumida=info["c_assumida"], L_declarado=info["L_declarado"], ganho=info["ganho"],
+        C_fuste_Z0=mod["C_fuste"] / mod["Z0"], perfil=cfg.perfil,
     )
+    saida = []
+    for k in range(cfg.realizacoes):
+        rk = np.random.default_rng([seed, 1, k])          # fluxo do ensaio k
+        refl, sinal, info, _ = processar(t_sim, v_sim, est, mod, cfg, rk, T, ruido=True)
+        rot = dict(id=-1, realizacao=k, **base)
+        rot.update(snr_db=info["snr_db"], deriva=info["deriva"], modo_cabeca=info["modo_cabeca"],
+                   c_assumida=info["c_assumida"], L_declarado=info["L_declarado"],
+                   ganho=info["ganho"])
+        saida.append((refl, sinal, rot))
+    return saida
+
+
+def gerar_amostra(args):
+    """Compatibilidade: (idx, seed, classe, cfg_dict) → (idx, refl, sinal, rot) da 1ª realização."""
+    idx, seed, classe, cfg_dict = args
+    refl, sinal, rot = gerar_grupo((idx, seed, classe, None, cfg_dict, "treino"))[0]
+    rot["id"] = idx
     return idx, refl, sinal, rot
 
 
 # ===========================================================================
 # 7. COMANDOS
 # ===========================================================================
+def planejar(cfg: Config, n):
+    """
+    Monta a lista de tarefas (uma por estaca): classe, semente, vetor Sobol e split.
+      - classes balanceadas (ou com pesos_classes);
+      - plano Sobol embaralhado SEPARADO por classe (cobertura uniforme em cada classe);
+      - split treino/val/teste sorteado por estaca, estratificado por classe.
+    """
+    rng = np.random.default_rng(cfg.seed)
+    nc = len(cfg.classes)
+    if cfg.pesos_classes is None:
+        contagem = [n // nc + (1 if i < n % nc else 0) for i in range(nc)]
+    else:
+        p = np.array(cfg.pesos_classes, float)
+        contagem = list(np.bincount(rng.choice(nc, n, p=p / p.sum()), minlength=nc))
+    tarefas = []
+    for ic, (classe, m) in enumerate(zip(cfg.classes, contagem)):
+        if m == 0:
+            continue
+        if cfg.amostragem == "sobol":
+            import warnings
+            from scipy.stats import qmc
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")    # aviso de n não potência de 2 (inofensivo)
+                U = qmc.Sobol(d=DIM_SOBOL, scramble=True, seed=cfg.seed * 31 + ic).random(m)
+        else:
+            U = [None] * m
+        ordem = rng.permutation(m)
+        n_te = int(round(cfg.frac_teste * m))
+        n_va = int(round(cfg.frac_val * m))
+        split = np.array(["treino"] * m, dtype=object)
+        split[ordem[:n_te]] = "teste"
+        split[ordem[n_te:n_te + n_va]] = "val"
+        sementes = rng.integers(0, 2**63 - 1, m, dtype=np.int64)
+        for j in range(m):
+            u = None if U[j] is None else [float(x) for x in U[j]]
+            tarefas.append([classe, int(sementes[j]), u, str(split[j])])
+    rng.shuffle(tarefas)                       # mistura as classes ao longo das partes
+    return [(g, t[1], t[0], t[2], t[3]) for g, t in enumerate(tarefas)]
+
+
 def cmd_gerar(a):
-    """Gera o banco de dados (docs/06_banco_de_dados.md)."""
-    cfg = Config(seed=a.seed, dz=a.dz)
+    """
+    Gera o banco em partes (docs/06 e docs/11). Pode ser interrompido e retomado:
+    rodar de novo o MESMO comando pula as partes já prontas.
+    """
+    cfg = config_do_perfil(a.perfil, seed=a.seed, dz=a.dz, amostragem=a.amostragem,
+                           realizacoes=a.realizacoes, tam_parte=a.tam_parte,
+                           float16=a.float16, sem_tempo=a.sem_tempo)
     if a.classes:
         cfg.classes = tuple(a.classes.split(","))
     for c in cfg.classes:
         if c not in CLASSES:
             sys.exit(f"classe desconhecida: {c}")
-    os.makedirs(a.saida, exist_ok=True)
-    rng = np.random.default_rng(cfg.seed)
-    nc = len(cfg.classes)
-    if cfg.pesos_classes is None:                       # balanceado
-        lista = [cfg.classes[i % nc] for i in range(a.n)]
-        rng.shuffle(lista)
-    else:
-        p = np.array(cfg.pesos_classes, float)
-        lista = list(rng.choice(cfg.classes, a.n, p=p / p.sum()))
-    # uma semente por amostra: qualquer amostra pode ser refeita isoladamente
-    seeds = rng.integers(0, 2**63 - 1, a.n, dtype=np.int64)
     cfg_dict = asdict(cfg)
-    tarefas = [(i, int(seeds[i]), lista[i], cfg_dict) for i in range(a.n)]
+    cfg_dict["n_estacas"] = a.n
+    pasta_partes = os.path.join(a.saida, "partes")
+    os.makedirs(pasta_partes, exist_ok=True)
+    arq_cfg = os.path.join(a.saida, "config.json")
+    if os.path.exists(arq_cfg):
+        with open(arq_cfg, encoding="utf-8") as fh:
+            antigo = json.load(fh)
+        if json.loads(json.dumps(cfg_dict)) != antigo:
+            sys.exit(f"[ERRO] {a.saida} já tem um banco com OUTRA configuração. "
+                     "Use outra pasta ou apague a existente.")
+        print("Banco existente com a mesma configuração: retomando (partes prontas serão puladas).")
+    with open(arq_cfg, "w", encoding="utf-8") as fh:
+        json.dump(cfg_dict, fh, indent=2, ensure_ascii=False)
+    cfg_dict.pop("n_estacas")
 
-    X_refl = np.zeros((a.n, cfg.n_z), np.float32)
-    nt_fix = int(round(cfg.t_janela_ms * 1e-3 * cfg.fs))
-    X_tempo = np.zeros((a.n, nt_fix), np.float32)
-    rotulos = [None] * a.n
+    tarefas = planejar(cfg, a.n)
+    tp = cfg.tam_parte
+    n_partes = int(math.ceil(a.n / tp))
+    dtype = np.float16 if cfg.float16 else np.float32
+    K = cfg.realizacoes
+    print(f"{a.n} estacas x {K} realizações = {a.n * K} sinais | {n_partes} partes | "
+          f"{a.nproc} processos | amostragem {cfg.amostragem} | perfil {cfg.perfil}")
     t0 = time.time()
+    feitas = 0
+    pool = None
     if a.nproc > 1:
         from multiprocessing import Pool
-        with Pool(a.nproc) as pool:
-            it = pool.imap_unordered(gerar_amostra, tarefas, chunksize=8)
-            for k, (i, r, s, rot) in enumerate(it, 1):
-                X_refl[i], X_tempo[i], rotulos[i] = r, s, rot
-                _progresso(k, a.n, t0)
+        pool = Pool(a.nproc)
+    try:
+        for j in range(n_partes):
+            arq_npz = os.path.join(pasta_partes, f"parte_{j:04d}.npz")
+            arq_csv = os.path.join(pasta_partes, f"rotulos_{j:04d}.csv")
+            lote = tarefas[j * tp:(j + 1) * tp]
+            if os.path.exists(arq_npz) and os.path.exists(arq_csv):
+                feitas += len(lote)
+                continue
+            args = [(g, sd, cl, u, cfg_dict, sp_) for (g, sd, cl, u, sp_) in lote]
+            res = pool.map(gerar_grupo, args, chunksize=4) if pool else list(map(gerar_grupo, args))
+            itens = [x for grupo in res for x in grupo]
+            for i, (_, _, rot) in enumerate(itens):
+                rot["id"] = lote[0][0] * K + i            # id global = posição no banco
+            X_refl = np.stack([x[0] for x in itens]).astype(dtype)
+            dados = dict(X_refl=X_refl, y=np.array([x[2]["classe_id"] for x in itens], np.int64),
+                         id=np.array([x[2]["id"] for x in itens], np.int64))
+            if not cfg.sem_tempo:
+                dados["X_tempo"] = np.stack([x[1] for x in itens]).astype(dtype)
+            tmp = arq_npz + ".tmp.npz"
+            np.savez_compressed(tmp, **dados)
+            with open(arq_csv + ".tmp", "w", newline="", encoding="utf-8") as fh:
+                w = csv.DictWriter(fh, fieldnames=list(itens[0][2].keys()))
+                w.writeheader()
+                w.writerows([x[2] for x in itens])
+            os.replace(arq_csv + ".tmp", arq_csv)        # grava "atômico": nunca fica parte pela metade
+            os.replace(tmp, arq_npz)
+            feitas += len(lote)
+            el = time.time() - t0
+            print(f"  parte {j + 1}/{n_partes}  ({feitas}/{a.n} estacas, {el:.0f} s)", flush=True)
+    finally:
+        if pool:
+            pool.close()
+            pool.join()
+    # índice: rótulos de todas as partes num CSV só, e eixos
+    with open(os.path.join(a.saida, "rotulos.csv"), "w", newline="", encoding="utf-8") as fo:
+        escritor = None
+        for j in range(n_partes):
+            with open(os.path.join(pasta_partes, f"rotulos_{j:04d}.csv"), encoding="utf-8") as fh:
+                for linha in csv.DictReader(fh):
+                    if escritor is None:
+                        escritor = csv.DictWriter(fo, fieldnames=list(linha.keys()))
+                        escritor.writeheader()
+                    escritor.writerow(linha)
+    nt_fix = int(round(cfg.t_janela_ms * 1e-3 * cfg.fs))
+    np.savez(os.path.join(a.saida, "eixos.npz"),
+             z_rel=np.linspace(0, cfg.z_rel_max, cfg.n_z).astype(np.float32),
+             t=(np.arange(nt_fix) / cfg.fs).astype(np.float32), classes=np.array(CLASSES))
+    print(f"[OK] {a.n * K} sinais em {time.time() - t0:.0f} s -> {a.saida}")
+
+
+COLUNAS_BASICAS = ("id", "grupo", "realizacao", "split", "classe", "severidade", "perfil")
+
+
+def carregar_banco(pasta, tempo=False, split=None, colunas=COLUNAS_BASICAS):
+    """
+    Lê um banco gerado por `gerar` (todas as partes).
+      tempo   : também carrega X_tempo
+      split   : "treino", "val", "teste" ou None (tudo)
+      colunas : colunas do rotulos.csv a manter (None = todas). Ler só as
+                necessárias economiza muita memória em bancos de 10⁵ linhas;
+                para análises completas, prefira pandas.read_csv.
+    Retorna dict com X_refl, y, rot (lista de dicts) e, se pedido, X_tempo.
+    Também lê o formato antigo (um único sinais.npz).
+    """
+    with open(os.path.join(pasta, "rotulos.csv"), encoding="utf-8") as fh:
+        leitor = csv.reader(fh)
+        cab = next(leitor)
+        sel = [i for i, c in enumerate(cab) if colunas is None or c in colunas]
+        nomes = [cab[i] for i in sel]
+        rot = [dict(zip(nomes, (lin[i] for i in sel))) for lin in leitor]
+    antigo = os.path.join(pasta, "sinais.npz")
+    if os.path.exists(antigo):
+        d = np.load(antigo)
+        X, y = d["X_refl"], d["y"]
+        Xt = d["X_tempo"] if tempo else None
     else:
-        for k, tar in enumerate(tarefas, 1):
-            i, r, s, rot = gerar_amostra(tar)
-            X_refl[i], X_tempo[i], rotulos[i] = r, s, rot
-            _progresso(k, a.n, t0)
-    print()
-    z_rel = np.linspace(0, cfg.z_rel_max, cfg.n_z).astype(np.float32)
-    t = (np.arange(nt_fix) / cfg.fs).astype(np.float32)
-    y = np.array([r["classe_id"] for r in rotulos], np.int64)
-    np.savez_compressed(os.path.join(a.saida, "sinais.npz"), X_refl=X_refl,
-                        X_tempo=X_tempo, y=y, z_rel=z_rel, t=t, classes=np.array(CLASSES))
-    with open(os.path.join(a.saida, "rotulos.csv"), "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rotulos[0].keys()))
-        w.writeheader()
-        w.writerows(rotulos)
-    with open(os.path.join(a.saida, "config.json"), "w", encoding="utf-8") as fh:
-        json.dump(cfg_dict, fh, indent=2, ensure_ascii=False)
-    print(f"{a.n} amostras em {time.time() - t0:.0f} s -> {a.saida}")
-
-
-def _progresso(k, n, t0):
-    if k % max(1, n // 20) == 0 or k == n:
-        el = time.time() - t0
-        print(f"  {k}/{n}  ({el:.0f} s, faltam ~{el / k * (n - k):.0f} s)", flush=True)
+        Xs, ys, Xts = [], [], []
+        j = 0
+        while os.path.exists(os.path.join(pasta, "partes", f"parte_{j:04d}.npz")):
+            d = np.load(os.path.join(pasta, "partes", f"parte_{j:04d}.npz"))
+            Xs.append(d["X_refl"].astype(np.float32)); ys.append(d["y"])
+            if tempo:
+                Xts.append(d["X_tempo"].astype(np.float32))
+            j += 1
+        X, y = np.concatenate(Xs), np.concatenate(ys)
+        Xt = np.concatenate(Xts) if tempo else None
+    if split is not None:
+        m = np.array([r.get("split", "treino") == split for r in rot])
+        X, y = X[m], y[m]
+        Xt = Xt[m] if Xt is not None else None
+        rot = [r for r, mi in zip(rot, m) if mi]
+    out = dict(X_refl=X, y=y, rot=rot)
+    if Xt is not None:
+        out["X_tempo"] = Xt
+    return out
 
 
 def caso_base(L=15.0, D=0.5, c=4000.0, solo_tipo="argila_rija", amort_novak=0.25):
@@ -787,33 +999,57 @@ def cmd_validar(a):
     return ok
 
 
+def _subamostra(n_tot, n_max, seed=0):
+    """Índices de uma subamostra estratificável de tamanho n_max (ou tudo)."""
+    idx = np.arange(n_tot)
+    if n_max and n_tot > n_max:
+        idx = np.sort(np.random.default_rng(seed).choice(n_tot, n_max, replace=False))
+    return idx
+
+
+def _relatorio(yv, p, cls):
+    from sklearn.metrics import classification_report, confusion_matrix
+    nomes = [cls[i] for i in sorted(set(yv) | set(p))]
+    rot_ids = sorted(set(yv) | set(p))
+    linhas = [classification_report(yv, p, labels=rot_ids, target_names=nomes, digits=3,
+                                     zero_division=0),
+              "matriz de confusão (linhas = classe real, colunas = prevista):",
+              "           " + " ".join(f"{n[:10]:>10s}" for n in nomes)]
+    for n, li in zip(nomes, confusion_matrix(yv, p, labels=rot_ids)):
+        linhas.append(f"{n[:10]:>10s} " + " ".join(f"{x:>10d}" for x in li))
+    return "\n".join(linhas)
+
+
 def cmd_baseline(a):
     """
     Random Forest sobre o refletograma bruto — referência MÍNIMA (docs/08_resultados.md).
-    Grava em <banco>/resultados_baseline/:
-      relatorio.txt        precisão, recall, F1 e matriz de confusão
-      predicoes_teste.csv  id, classe real, classe prevista (para análises próprias)
-      detectabilidade.png  recall de cada classe de defeito por faixa de severidade
+    Treina no split "treino" (até --max-treino sinais) e avalia no split "teste".
+    Com --ood, avalia também em bancos fora da distribuição (todos os sinais deles).
+    Grava em <banco>/resultados_baseline/: relatorio.txt, predicoes_teste.csv,
+    detectabilidade.png.
     """
     from sklearn.ensemble import RandomForestClassifier
-    from sklearn.model_selection import train_test_split
-    from sklearn.metrics import classification_report, confusion_matrix
-    dados = np.load(os.path.join(a.banco, "sinais.npz"))
-    X, y, cls = dados["X_refl"], dados["y"], [str(c) for c in dados["classes"]]
-    with open(os.path.join(a.banco, "rotulos.csv"), encoding="utf-8") as fh:
-        rot = list(csv.DictReader(fh))
-    idx = np.arange(len(y))
-    itr, ite = train_test_split(idx, test_size=0.25, random_state=0, stratify=y)
+    tr = carregar_banco(a.banco, split="treino")
+    te = carregar_banco(a.banco, split="teste")
+    if len(te["y"]) == 0:                     # banco antigo, sem split: 75/25
+        from sklearn.model_selection import train_test_split
+        tudo = carregar_banco(a.banco)
+        i1, i2 = train_test_split(np.arange(len(tudo["y"])), test_size=0.25, random_state=0,
+                                  stratify=tudo["y"])
+        tr = dict(X_refl=tudo["X_refl"][i1], y=tudo["y"][i1], rot=[tudo["rot"][i] for i in i1])
+        te = dict(X_refl=tudo["X_refl"][i2], y=tudo["y"][i2], rot=[tudo["rot"][i] for i in i2])
+    cls = CLASSES
+    it = _subamostra(len(tr["y"]), a.max_treino)
+    print(f"treino: {len(it)} sinais | teste: {len(te['y'])} sinais")
     clf = RandomForestClassifier(n_estimators=300, n_jobs=-1, random_state=0)
-    clf.fit(X[itr], y[itr])
-    p = clf.predict(X[ite])
-    nomes = [cls[i] for i in sorted(set(y))]
-    linhas = [classification_report(y[ite], p, target_names=nomes, digits=3),
-              "matriz de confusão (linhas = classe real, colunas = prevista):",
-              "           " + " ".join(f"{n[:10]:>10s}" for n in nomes)]
-    for n, li in zip(nomes, confusion_matrix(y[ite], p)):
-        linhas.append(f"{n[:10]:>10s} " + " ".join(f"{x:>10d}" for x in li))
-    texto = "\n".join(linhas)
+    clf.fit(tr["X_refl"][it], tr["y"][it])
+    p = clf.predict(te["X_refl"])
+    texto = "=== teste (mesma distribuição do treino) ===\n" + _relatorio(te["y"], p, cls)
+    for pasta in (a.ood or []):
+        ood = carregar_banco(pasta)
+        po = clf.predict(ood["X_refl"])
+        texto += (f"\n\n=== fora da distribuição: {pasta} ({ood['rot'][0].get('perfil', '?')}) "
+                  f"— acurácia {np.mean(po == ood['y']):.3f} ===\n" + _relatorio(ood["y"], po, cls))
     print(texto)
     out = os.path.join(a.banco, "resultados_baseline")
     os.makedirs(out, exist_ok=True)
@@ -821,10 +1057,9 @@ def cmd_baseline(a):
         fh.write(texto + "\n")
     with open(os.path.join(out, "predicoes_teste.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["id", "classe_real", "classe_prevista"])
-        for i, pi in zip(ite, p):
-            w.writerow([int(i), cls[y[i]], cls[pi]])
-    # detectabilidade: recall por tercil de severidade, para cada tipo de defeito
+        w.writerow(["id", "grupo", "classe_real", "classe_prevista"])
+        for r, yi, pi in zip(te["rot"], te["y"], p):
+            w.writerow([r["id"], r.get("grupo", r["id"]), cls[yi], cls[pi]])
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -832,10 +1067,10 @@ def cmd_baseline(a):
     except Exception:
         return
     fig, ax = plt.subplots(figsize=(8, 4))
-    sev = np.array([float(rot[i]["severidade"]) for i in ite])
-    acerto = (p == y[ite])
+    sev = np.array([float(r["severidade"]) for r in te["rot"]])
+    acerto = (p == te["y"])
     for k, nome in enumerate(cls[1:], start=1):
-        m = y[ite] == k
+        m = te["y"] == k
         if m.sum() < 9:
             continue
         q = np.quantile(sev[m], [0, 1 / 3, 2 / 3, 1])
@@ -846,9 +1081,8 @@ def cmd_baseline(a):
         ax.plot(xs, ys, "o-", label=nome, color=plt.get_cmap("Blues")(0.35 + 0.15 * k))
     ax.axhline(1 / len(cls), color="k", ls=":", lw=0.8, label="acaso")
     ax.set_xlabel("severidade média do tercil (significado por tipo: docs/03)")
-    ax.set_ylabel("recall")
-    ax.set_ylim(0, 1)
-    ax.set_title("Baseline RF — acerto cresce com a severidade", loc="left")
+    ax.set_ylabel("recall"); ax.set_ylim(0, 1)
+    ax.set_title("Baseline RF — acerto por severidade", loc="left")
     ax.legend(fontsize=8)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "detectabilidade.png"), dpi=130)
@@ -856,24 +1090,101 @@ def cmd_baseline(a):
     print("resultados em", out)
 
 
+def cmd_curva(a):
+    """
+    Curva de aprendizado (docs/11_amostragem.md): treina o Random Forest com
+    1k, 2k, 4k, ... sinais do split "treino" e avalia sempre no MESMO split "teste".
+    Se dobrar o treino ainda melhora a acurácia em mais de 1 ponto percentual,
+    o banco ainda é pequeno para esse modelo.
+    Grava <banco>/resultados_baseline/curva_aprendizado.csv e .png.
+    """
+    from sklearn.ensemble import RandomForestClassifier
+    tr = carregar_banco(a.banco, split="treino")
+    te = carregar_banco(a.banco, split="teste")
+    if len(te["y"]) == 0:
+        sys.exit("[ERRO] banco sem split de teste (formato antigo). Gere de novo com `gerar`.")
+    ns = []
+    n = 1000
+    while n < min(len(tr["y"]), a.max_treino):
+        ns.append(n); n *= 2
+    ns.append(min(len(tr["y"]), a.max_treino))
+    out = os.path.join(a.banco, "resultados_baseline")
+    os.makedirs(out, exist_ok=True)
+    linhas = []
+    perm = np.random.default_rng(0).permutation(len(tr["y"]))
+    print("n_treino  acuracia  recall por classe (" + ", ".join(CLASSES) + ")   tempo")
+    for n in ns:
+        t0 = time.time()
+        it = perm[:n]
+        clf = RandomForestClassifier(n_estimators=200, n_jobs=-1, random_state=0)
+        clf.fit(tr["X_refl"][it], tr["y"][it])
+        p = clf.predict(te["X_refl"])
+        acc = float(np.mean(p == te["y"]))
+        rec = [float(np.mean(p[te["y"] == k] == k)) if np.any(te["y"] == k) else np.nan
+               for k in range(len(CLASSES))]
+        linhas.append([n, acc] + rec)
+        print(f"{n:>8d}  {acc:8.3f}  " + " ".join(f"{r:.2f}" for r in rec) + f"   {time.time()-t0:.0f} s",
+              flush=True)
+    with open(os.path.join(out, "curva_aprendizado.csv"), "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["n_treino", "acuracia"] + [f"recall_{c}" for c in CLASSES])
+        w.writerows(linhas)
+    if len(linhas) >= 2:
+        ganho = (linhas[-1][1] - linhas[-2][1]) * 100
+        razao = linhas[-1][0] / linhas[-2][0]
+        veredito = ("MAIS DADOS AINDA AJUDAM" if ganho > 1.0 else "curva estabilizada para este modelo")
+        print(f"último aumento ({razao:.1f}x): {ganho:+.1f} pontos percentuais → {veredito}")
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        L_ = np.array(linhas, float)
+        fig, ax = plt.subplots(figsize=(7, 4))
+        ax.semilogx(L_[:, 0], L_[:, 1], "o-", color=AZUL, lw=2, label="acurácia")
+        for k, c in enumerate(CLASSES):
+            ax.semilogx(L_[:, 0], L_[:, 2 + k], ":", lw=1, label=f"recall {c}")
+        ax.axhline(1 / len(CLASSES), color="k", ls=":", lw=0.8)
+        ax.set_xlabel("sinais de treino (escala log)"); ax.set_ylabel("teste")
+        ax.set_ylim(0, 1); ax.legend(fontsize=7, ncol=2)
+        ax.set_title("Curva de aprendizado — Random Forest", loc="left")
+        fig.tight_layout()
+        fig.savefig(os.path.join(out, "curva_aprendizado.png"), dpi=130)
+        plt.close(fig)
+    except Exception:
+        pass
+
+
 def main():
     ap = argparse.ArgumentParser(description="Simulador PIT 1D — refletogramas sintéticos rotulados")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    g = sub.add_parser("gerar", help="gera o banco de dados")
-    g.add_argument("--n", type=int, default=5000, help="número de amostras")
+    g = sub.add_parser("gerar", help="gera o banco de dados (em partes, com retomada)")
+    g.add_argument("--n", type=int, default=5000, help="número de ESTACAS simuladas")
+    g.add_argument("--realizacoes", type=int, default=1,
+                   help="ensaios por estaca (ruído/operador diferentes); total de sinais = n × realizacoes")
     g.add_argument("--saida", default="banco_pit", help="pasta de saída")
     g.add_argument("--nproc", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="processos paralelos")
     g.add_argument("--seed", type=int, default=12345, help="semente mestre")
     g.add_argument("--dz", type=float, default=0.02, help="tamanho do elemento (m)")
     g.add_argument("--classes", default="", help="subconjunto, ex.: integra,estriccao,bulbo")
+    g.add_argument("--amostragem", default="sobol", choices=["sobol", "aleatoria"])
+    g.add_argument("--perfil", default="padrao", choices=list(PERFIS),
+                   help="faixas de parâmetros (padrao ou conjuntos fora da distribuição)")
+    g.add_argument("--tam-parte", type=int, default=2000, help="estacas por arquivo de parte")
+    g.add_argument("--float16", action="store_true", help="grava sinais em float16")
+    g.add_argument("--sem-tempo", action="store_true", help="não grava X_tempo")
     e = sub.add_parser("exemplos", help="figuras didáticas")
     e.add_argument("--saida", default="figs")
     sub.add_parser("validar", help="checagens físicas")
     b = sub.add_parser("baseline", help="Random Forest de referência")
     b.add_argument("--banco", default="banco_pit")
+    b.add_argument("--max-treino", type=int, default=40000, help="máximo de sinais de treino")
+    b.add_argument("--ood", nargs="*", default=[], help="pastas de bancos fora da distribuição")
+    c = sub.add_parser("curva", help="curva de aprendizado")
+    c.add_argument("--banco", default="banco_pit")
+    c.add_argument("--max-treino", type=int, default=64000)
     a = ap.parse_args()
     r = {"gerar": cmd_gerar, "exemplos": cmd_exemplos, "validar": cmd_validar,
-         "baseline": cmd_baseline}[a.cmd](a)
+         "baseline": cmd_baseline, "curva": cmd_curva}[a.cmd](a)
     if a.cmd == "validar" and not r:
         sys.exit(1)
 

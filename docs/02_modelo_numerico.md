@@ -99,6 +99,8 @@ gravada a cada passo e reamostrada depois para 50 kHz ([05](05_processamento_sin
 
 ## 2.8 Custo
 
-Cerca de 20 ms por estaca, por núcleo do processador (L ≈ 15 m, cerca de 5 000 passos sobre
-cerca de 750 nós, vetorizado em numpy). O comando `gerar` paraleliza por amostra com
+Cerca de **50 ms por estaca, por núcleo do processador** (medido em 20 000 estacas com
+L de 6 a 24 m; cerca de 5 000 a 11 000 passos sobre 300 a 1 200 nós, vetorizado em numpy).
+Cada ensaio extra sobre a mesma estaca custa só cerca de 3 ms, porque a física não é refeita
+([11_amostragem.md](11_amostragem.md)). O comando `gerar` paraleliza por estaca com
 `multiprocessing`.

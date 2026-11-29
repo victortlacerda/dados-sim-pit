@@ -27,30 +27,38 @@ Clique duas vezes em **`RODAR_TUDO.bat`**. Para escolher outro número de amostr
 
 | Etapa | O que deve aparecer | Registro |
 |---|---|---|
-| testes | `7 passed` | `logs\05_testes.log` |
+| testes | `10 passed` | `logs\05_testes.log` |
 | validação | várias linhas `OK` e no fim `VALIDAÇÃO: OK` | `logs\01_validar.log` |
 | figuras | `figuras em figs` | `logs\02_figuras.log` |
-| banco | contagem `k/N` e no fim `N amostras em X s -> banco_pit` | `logs\03_gerar_banco.log` |
-| baseline | tabela de precisão/recall e matriz de confusão | `logs\baseline.txt` |
+| banco principal | `parte j/50 (... estacas, ... s)` e no fim `[OK] 300000 sinais` | na tela |
+| testes fora da distribuição | três bancos `banco_ood_*` | na tela |
+| baseline | tabela de precisão/recall e matriz de confusão, no teste e nos bancos OOD | `logs\baseline.txt` |
+| curva de aprendizado | tabela n × acurácia e o veredito na última linha | `logs\curva_aprendizado.txt` |
 
 `logs\00_resumo.log` registra o horário em que cada etapa terminou.
 
-**Tempo:** cerca de 20 ms por estaca por núcleo do processador. Com 8 núcleos, 20 000
-amostras levam por volta de 1 minuto.
+**Plano padrão:** 100 000 estacas × 3 ensaios = 300 000 sinais. O motivo está em
+[11_amostragem.md](11_amostragem.md).
+
+**Tempo:** cerca de 50 ms por estaca por núcleo do processador. Com 7 núcleos livres, o banco
+principal leva cerca de 12 minutos e os três bancos OOD mais uns 2 minutos. Para um teste
+rápido, use `RODAR_TUDO.bat 5000 3`.
+
+**Pode desligar no meio:** se a janela for fechada ou o PC desligar, basta rodar o mesmo `.bat`
+de novo. As partes já prontas são puladas.
 
 ## Passo 3 — usar o banco
 
 Abra a pasta `banco_pit\`:
 
-- `rotulos.csv` abre no Excel: uma linha por estaca, com todos os parâmetros;
-- `sinais.npz` é lido no Python:
+- `rotulos.csv`: uma linha por sinal, com todos os parâmetros. Com 300 000 linhas, passa do
+  limite confortável do Excel, então use Python (pandas) ou abra só um `partes\rotulos_XXXX.csv`;
+- os sinais ficam em `partes\parte_XXXX.npz`. O jeito mais simples de ler:
 
 ```python
-import numpy as np, pandas as pd
-d = np.load("banco_pit/sinais.npz")
-X = d["X_refl"]        # (N, 512) refletogramas, eixo z/L de 0 a 1,30
-y = d["y"]             # (N,)    classe 0..4
-rot = pd.read_csv("banco_pit/rotulos.csv")
+import simulador_pit as sp
+tr = sp.carregar_banco("banco_pit", split="treino")    # também "val" e "teste"
+X, y = tr["X_refl"], tr["y"]     # (n, 512) refletogramas em z/L de 0 a 1,30; classes 0..4
 ```
 
 O significado de cada coluna está em [06_banco_de_dados.md](06_banco_de_dados.md).
@@ -61,9 +69,11 @@ O significado de cada coluna está em [06_banco_de_dados.md](06_banco_de_dados.m
 |---|---|
 | só conferir a física | `01_validar.bat` |
 | refazer as figuras | `02_figuras.bat` (abre a pasta `figs` no fim) |
-| gerar outro banco | `03_gerar_banco.bat` (pergunta N) ou `03_gerar_banco.bat auto 100000` |
+| gerar outro banco | `03_gerar_banco.bat` (pergunta N e K) ou `03_gerar_banco.bat auto 100000 3` |
 | só o classificador | `04_baseline.bat` |
 | só os testes | `05_testes.bat` |
+| saber se o banco é grande o bastante | `06_curva_aprendizado.bat` |
+| só os testes fora da distribuição | `07_gerar_testes_ood.bat` |
 
 ## Mandar para o GitHub
 
