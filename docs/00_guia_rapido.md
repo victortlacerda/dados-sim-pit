@@ -27,7 +27,7 @@ Clique duas vezes em **`RODAR_TUDO.bat`**. Para escolher outro número de amostr
 
 | Etapa | O que deve aparecer | Registro |
 |---|---|---|
-| testes | `10 passed` | `logs\05_testes.log` |
+| testes | `11 passed` | `logs\05_testes.log` |
 | validação | várias linhas `OK` e no fim `VALIDAÇÃO: OK` | `logs\01_validar.log` |
 | figuras | `figuras em figs` | `logs\02_figuras.log` |
 | banco principal | `parte j/50 (... estacas, ... s)` e no fim `[OK] 300000 sinais` | na tela |
@@ -40,9 +40,12 @@ Clique duas vezes em **`RODAR_TUDO.bat`**. Para escolher outro número de amostr
 **Plano padrão:** 100 000 estacas × 3 ensaios = 300 000 sinais. O motivo está em
 [11_amostragem.md](11_amostragem.md).
 
-**Tempo:** cerca de 50 ms por estaca por núcleo do processador. Com 7 núcleos livres, o banco
-principal leva cerca de 12 minutos e os três bancos OOD mais uns 2 minutos. Para um teste
-rápido, use `RODAR_TUDO.bat 5000 3`.
+**Tempo:** com o numba (instalado pelo `00_instalar.bat`), a estimativa para o banco principal
+é de 10 a 20 minutos num notebook. A geração mostra o tempo restante a cada parte. Para um
+teste rápido, use `RODAR_TUDO.bat 5000 3`.
+
+**Se você já rodou a versão 1:** o `banco_pit` antigo (com um único `sinais.npz`) é renomeado
+automaticamente para `banco_pit_v1`. Nada é apagado.
 
 **Pode desligar no meio:** se a janela for fechada ou o PC desligar, basta rodar o mesmo `.bat`
 de novo. As partes já prontas são puladas.

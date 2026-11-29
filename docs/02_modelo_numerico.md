@@ -99,8 +99,23 @@ gravada a cada passo e reamostrada depois para 50 kHz ([05](05_processamento_sin
 
 ## 2.8 Custo
 
-Cerca de **50 ms por estaca, por núcleo do processador** (medido em 20 000 estacas com
-L de 6 a 24 m; cerca de 5 000 a 11 000 passos sobre 300 a 1 200 nós, vetorizado em numpy).
-Cada ensaio extra sobre a mesma estaca custa só cerca de 3 ms, porque a física não é refeita
-([11_amostragem.md](11_amostragem.md)). O comando `gerar` paraleliza por estaca com
-`multiprocessing`.
+Cada estaca exige de 5 000 a 11 000 passos de tempo sobre 300 a 1 200 nós. Há duas versões
+do laço no tempo, com o **mesmo esquema numérico**:
+
+| Versão | Função | Custo por estaca (física + 3 ensaios, por núcleo) |
+|---|---|---|
+| **compilada (numba)**, usada se o numba estiver instalado | `_laco_puro` → `_laco_rapido` | **~10 ms** |
+| numpy, de referência | `_laco_numpy` | ~50 ms |
+
+As duas dão o mesmo resultado até cerca de 10⁻¹³ (só muda a ordem das somas em ponto
+flutuante), o que é garantido pelo teste `test_laco_compilado_igual_ao_numpy`. A versão numpy
+fica como referência legível e como alternativa se o numba não instalar.
+
+Cada ensaio extra sobre a mesma estaca custa só cerca de 2 a 3 ms, porque a física não é
+refeita ([11_amostragem.md](11_amostragem.md)). O comando `gerar` paraleliza por estaca com
+`multiprocessing`, mostra a cada parte o tempo decorrido e o tempo restante, e informa qual
+versão do laço está em uso.
+
+> Medido num servidor Linux. No Windows, o mesmo código rodou cerca de 7 vezes mais devagar
+> por processo na versão numpy (20 000 estacas em 17 min com 7 processos), por causa do custo
+> fixo de cada operação numpy. A versão compilada reduz justamente esse custo.

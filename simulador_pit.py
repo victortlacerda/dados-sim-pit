@@ -56,6 +56,13 @@ from dataclasses import dataclass, asdict
 
 import numpy as np
 
+# numba compila o laço no tempo (10x a 50x mais rápido). Opcional: sem ele, usa numpy.
+try:
+    from numba import njit
+    _HAS_NUMBA = True
+except Exception:  # pragma: no cover
+    _HAS_NUMBA = False
+
 try:
     from scipy.signal import butter, sosfiltfilt
     _HAS_SCIPY = True
@@ -449,22 +456,9 @@ def montar_modelo(est, solo, d, cfg: Config):
     return dict(n=n, dz=dz, k=k, m=m, ks=ks, cs=cs, dt=dt, Z0=Z0, C_fuste=C_fuste, A0=A0)
 
 
-def integrar(mod, T_pulso, t_fim):
-    """
-    Integra no tempo o golpe meio-seno  F(t) = sin(π t / T)  para 0 ≤ t < T.
-    Convenção: z e u positivos PARA BAIXO; força de compressão do martelo > 0.
-
-    Equilíbrio do nó j:
-      m_j·a_j = k_j (u_{j+1} − u_j) − k_{j−1}(u_j − u_{j−1}) − ks_j u_j − cs_j v_j + F(t)·[j=0]
-    Esquema de Euler simplético, com o amortecedor tratado de forma semi-implícita
-    (incondicionalmente estável para o termo viscoso):
-      v ← (v + dt·f/m) / (1 + dt·cs/m);   u ← u + dt·v
-    Retorna o tempo e a velocidade do nó da cabeça (o que o acelerômetro mede, integrado).
-    """
-    k, m, ks, cs, dt = mod["k"], mod["m"], mod["ks"], mod["cs"], mod["dt"]
-    nt = int(math.ceil(t_fim / dt)) + 1
-    t = np.arange(nt) * dt
-    F = np.where(t < T_pulso, np.sin(np.pi * t / T_pulso), 0.0)
+def _laco_numpy(k, m, ks, cs, dt, F):
+    """Laço no tempo, versão numpy (referência; usada quando não há numba)."""
+    nt = F.size
     u = np.zeros_like(m)
     v = np.zeros_like(m)
     inv_m = 1.0 / m
@@ -482,6 +476,67 @@ def integrar(mod, T_pulso, t_fim):
         v = (v + dtim * f) * den
         u += dt * v
         rec[it] = v[0]
+    return rec
+
+
+def _laco_puro(k, m, ks, cs, dt, F):
+    """
+    Laço no tempo escrito elemento a elemento (mesmo esquema de _laco_numpy).
+    É esta versão que o numba compila para código de máquina: sem criar arrays
+    a cada passo, sem divisões e sem desvios dentro do laço interno.
+    """
+    nt = F.shape[0]
+    nn = m.shape[0]
+    ne = nn - 1
+    dtim = dt / m                       # dt/m, pré-calculado
+    den = 1.0 / (1.0 + dt * cs / m)     # fator do amortecedor semi-implícito
+    u = np.zeros(nn)
+    v = np.zeros(nn)
+    f = np.zeros(nn)
+    rec = np.empty(nt)
+    for it in range(nt):
+        for j in range(nn):             # solo
+            f[j] = -ks[j] * u[j]
+        for i in range(ne):             # elementos: força normal s (tração > 0)
+            s = k[i] * (u[i + 1] - u[i])
+            f[i] += s                   # puxa o nó de cima para baixo
+            f[i + 1] -= s               # puxa o nó de baixo para cima
+        f[0] += F[it]                   # martelo
+        for j in range(nn):
+            v[j] = (v[j] + dtim[j] * f[j]) * den[j]
+            u[j] += dt * v[j]
+        rec[it] = v[0]
+    return rec
+
+
+if _HAS_NUMBA:
+    _laco_rapido = njit(cache=True)(_laco_puro)
+else:  # pragma: no cover
+    _laco_rapido = None
+
+
+def integrar(mod, T_pulso, t_fim):
+    """
+    Integra no tempo o golpe meio-seno  F(t) = sin(π t / T)  para 0 ≤ t < T.
+    Convenção: z e u positivos PARA BAIXO; força de compressão do martelo > 0.
+
+    Equilíbrio do nó j:
+      m_j·a_j = k_j (u_{j+1} − u_j) − k_{j−1}(u_j − u_{j−1}) − ks_j u_j − cs_j v_j + F(t)·[j=0]
+    Esquema de Euler simplético, com o amortecedor tratado de forma semi-implícita
+    (incondicionalmente estável para o termo viscoso):
+      v ← (v + dt·f/m) / (1 + dt·cs/m);   u ← u + dt·v
+    Todas as forças do passo usam o u ANTIGO (atualização de u depois de todos os v).
+    Usa a versão compilada (numba) se disponível; senão, a versão numpy.
+    Retorna o tempo e a velocidade do nó da cabeça (o que o acelerômetro mede, integrado).
+    """
+    k, m, ks, cs, dt = mod["k"], mod["m"], mod["ks"], mod["cs"], mod["dt"]
+    nt = int(math.ceil(t_fim / dt)) + 1
+    t = np.arange(nt) * dt
+    F = np.where(t < T_pulso, np.sin(np.pi * t / T_pulso), 0.0)
+    if _laco_rapido is not None:
+        rec = _laco_rapido(k, m, ks, cs, dt, F)
+    else:
+        rec = _laco_numpy(k, m, ks, cs, dt, F)
     return t, rec
 
 
@@ -718,8 +773,11 @@ def cmd_gerar(a):
     K = cfg.realizacoes
     print(f"{a.n} estacas x {K} realizações = {a.n * K} sinais | {n_partes} partes | "
           f"{a.nproc} processos | amostragem {cfg.amostragem} | perfil {cfg.perfil}")
+    print("laço no tempo:", "numba (compilado)" if _HAS_NUMBA else
+          "numpy (instale numba para ~8x mais velocidade)")
     t0 = time.time()
     feitas = 0
+    feitas_antes = None
     pool = None
     if a.nproc > 1:
         from multiprocessing import Pool
@@ -732,6 +790,8 @@ def cmd_gerar(a):
             if os.path.exists(arq_npz) and os.path.exists(arq_csv):
                 feitas += len(lote)
                 continue
+            if feitas_antes is None:
+                feitas_antes = feitas          # estacas já prontas ao retomar (não contam no ritmo)
             args = [(g, sd, cl, u, cfg_dict, sp_) for (g, sd, cl, u, sp_) in lote]
             res = pool.map(gerar_grupo, args, chunksize=4) if pool else list(map(gerar_grupo, args))
             itens = [x for grupo in res for x in grupo]
@@ -752,7 +812,10 @@ def cmd_gerar(a):
             os.replace(tmp, arq_npz)
             feitas += len(lote)
             el = time.time() - t0
-            print(f"  parte {j + 1}/{n_partes}  ({feitas}/{a.n} estacas, {el:.0f} s)", flush=True)
+            novas = feitas - feitas_antes
+            resta = el / max(novas, 1) * (a.n - feitas)
+            print(f"  parte {j + 1}/{n_partes}  ({feitas}/{a.n} estacas, {el / 60:.1f} min, "
+                  f"faltam ~{resta / 60:.1f} min)", flush=True)
     finally:
         if pool:
             pool.close()

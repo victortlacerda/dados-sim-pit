@@ -8,6 +8,7 @@ rem  Uso:  03_gerar_banco.bat                    (pergunta; Enter = padrao)
 rem        03_gerar_banco.bat auto 100000 3      (sem perguntas: N estacas, K ensaios)
 rem  Pode ser INTERROMPIDO (fechar a janela, desligar o PC) e rodado de novo:
 rem  as partes ja prontas sao puladas e a geracao continua de onde parou.
+rem  Se existir um banco_pit da versao 1 (sinais.npz), ele vira banco_pit_v1.
 rem  Saidas: banco_pit\partes\*.npz e *.csv, banco_pit\rotulos.csv,
 rem          banco_pit\eixos.npz, banco_pit\config.json
 rem ======================================================================
@@ -23,10 +24,19 @@ if "%N%"=="" set "N=100000"
 if "%K%"=="" set "K=3"
 set /a NPROC=%NUMBER_OF_PROCESSORS%-1
 if %NPROC% LSS 1 set NPROC=1
-set /a MIN_EST=%N%/20/%NPROC%/60+1
+rem --- banco da versao 1 (um unico sinais.npz): guardado como banco_pit_v1, nada e apagado
+if exist "banco_pit\sinais.npz" (
+    if exist "banco_pit_v1" (
+        echo [ERRO] banco_pit esta no formato antigo e banco_pit_v1 ja existe.
+        echo        Renomeie ou apague uma das duas pastas e rode de novo.
+        goto :fim
+    )
+    echo banco_pit no formato antigo: renomeando para banco_pit_v1 - nada e apagado.
+    ren banco_pit banco_pit_v1
+)
 echo.
 echo %N% estacas x %K% ensaios, %NPROC% processos.
-echo Estimativa: cerca de %MIN_EST% min (aprox. 50 ms por estaca por nucleo).
+echo O tempo decorrido e o tempo restante aparecem a cada parte concluida.
 echo.
 "%PY%" simulador_pit.py gerar --n %N% --realizacoes %K% --saida banco_pit --nproc %NPROC% --seed 12345 --float16
 :fim

@@ -18,8 +18,9 @@ defeito, variando a profundidade, a severidade, o solo e as condições do ensai
 | 2 | `RODAR_TUDO.bat` | testes → validação física → figuras → **banco de 100 000 estacas × 3 ensaios = 300 000 sinais** → testes fora da distribuição → classificador de referência → curva de aprendizado |
 | 3 | abrir `banco_pit\` | `partes\` (sinais), `rotulos.csv` (rótulos), `config.json` (configuração) |
 
-Com 7 núcleos livres, a geração leva cerca de 12 minutos. Ela **pode ser interrompida** e
-retomada: basta rodar de novo, e as partes prontas são puladas.
+O laço no tempo é compilado com numba (cerca de 8 vezes mais rápido). A estimativa num
+notebook é de 10 a 20 minutos, e o tempo restante aparece na tela. A geração **pode ser
+interrompida** e retomada: basta rodar de novo, e as partes prontas são puladas.
 
 Passo a passo detalhado, com o que esperar de cada etapa: [docs/00_guia_rapido.md](docs/00_guia_rapido.md).
 

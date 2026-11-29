@@ -62,8 +62,9 @@ campo simulado (SNR ≥ 22 dB, ou seja, cerca de 8 %).
 | `test_split_por_estaca_sem_vazamento` | nenhuma estaca em dois splits; classes e splits nas proporções certas |
 | `test_sobol_dentro_das_faixas` | o plano Sobol respeita todas as faixas da `Config` |
 | `test_realizacoes_mesma_fisica_ruido_diferente` | K ensaios: mesma estaca, ruídos diferentes |
+| `test_laco_compilado_igual_ao_numpy` | versão numba do laço no tempo = versão numpy de referência |
 
-Resultado atual: **10 passed**.
+Resultado atual: **11 passed**.
 
 ## 7.5 O que ainda não foi validado
 

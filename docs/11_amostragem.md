@@ -149,16 +149,17 @@ resolver.
 
 ## 11.7 Custo e espaço em disco
 
-**Tempo** (medido): cerca de 50 ms por estaca por núcleo, mais cerca de 3 ms por ensaio extra.
+**Tempo** (medições reais):
 
-| Núcleos usados | 20 000 estacas | 100 000 estacas | 200 000 estacas |
+| Máquina | Laço | Ritmo medido | 100 000 estacas × 3 |
 |---|---|---|---|
-| 1 | ~17 min | ~1 h 25 min | ~2 h 50 min |
-| 3 | ~6 min | ~28 min | ~56 min |
-| 7 | ~2,5 min | ~12 min | ~24 min |
-| 15 | ~1 min | ~6 min | ~11 min |
+| servidor Linux, 2 núcleos | numpy | 8 000 estacas × 4 em 208 s | ~45 min |
+| servidor Linux, 2 núcleos | **numba** | 4 000 estacas × 3 em 20 s | **~8 min** |
+| notebook Windows do autor, 7 processos | numpy | 20 000 estacas × 1 em 1 005 s | ~1 h 25 min |
+| notebook Windows do autor, 7 processos | **numba** | *a medir* | estimativa: 10 a 20 min |
 
-Os .bat usam todos os núcleos menos um. A geração pode ser interrompida a qualquer momento:
+Os .bat usam todos os núcleos menos um, e a geração mostra o tempo restante a cada parte
+concluída. A geração pode ser interrompida a qualquer momento:
 rodar de novo o mesmo comando pula as partes prontas (cada parte é gravada de forma atômica,
 então nunca fica um arquivo pela metade).
 

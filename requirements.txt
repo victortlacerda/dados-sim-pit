@@ -4,3 +4,4 @@ scipy>=1.10        # filtro passa-baixa (sem ele o filtro é pulado)
 matplotlib>=3.7    # figuras (comando "exemplos")
 scikit-learn>=1.3  # classificador de referência (comando "baseline")
 pytest>=7          # testes automáticos (05_testes.bat)
+numba>=0.58       # compila o laço no tempo (~8x mais rápido); opcional

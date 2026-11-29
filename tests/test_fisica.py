@@ -99,3 +99,18 @@ def test_realizacoes_mesma_fisica_ruido_diferente():
     for campo in ("L", "D", "c", "severidade", "z_topo_defeito", "perfil_solo"):
         assert r0[campo] == r1[campo]
     assert not np.array_equal(saida[0][0], saida[1][0])
+
+
+def test_laco_compilado_igual_ao_numpy():
+    """Versão compilada (numba) do laço no tempo = versão numpy de referência."""
+    if sp._laco_rapido is None:
+        return                                   # sem numba: nada a comparar
+    est, solo = sp.caso_base()
+    d = dict(tipo="bulbo", z0=5.0, comp=1.0, sev=0.5, transicao=0.1)
+    mod = sp.montar_modelo(est, solo, d, sp.Config())
+    n = 3000
+    t = np.arange(n) * mod["dt"]
+    F = np.where(t < 1e-3, np.sin(np.pi * t / 1e-3), 0.0)
+    a = sp._laco_numpy(mod["k"], mod["m"], mod["ks"], mod["cs"], mod["dt"], F)
+    b = sp._laco_rapido(mod["k"], mod["m"], mod["ks"], mod["cs"], mod["dt"], F)
+    assert np.max(np.abs(a - b)) < 1e-9 * np.max(np.abs(a))

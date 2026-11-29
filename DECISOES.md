@@ -141,3 +141,19 @@ geração longa precisa sobreviver a interrupções.
 **Decisão:** comando `curva` e `06_curva_aprendizado.bat`, que dizem se mais dados ainda ajudam.
 **Motivo:** responder "o banco é grande o bastante?" com medição, e não com opinião.
 **Onde:** `cmd_curva`; [docs/11, seção 11.2](docs/11_amostragem.md).
+
+### D22 — Laço no tempo compilado com numba
+**Decisão:** o laço no tempo ganhou uma versão escrita elemento a elemento e compilada com numba
+(`_laco_puro` → `_laco_rapido`). A versão numpy fica como referência e alternativa.
+**Motivo:** no Windows, a versão numpy gerou só cerca de 20 estacas/s com 7 processos (o plano
+de 100 000 estacas levaria cerca de 1 h 25 min). A compilação reduz o custo por estaca de cerca
+de 52 ms para cerca de 10 ms (física + 3 ensaios). O resultado é idêntico até 10⁻¹³, garantido
+pelo teste `test_laco_compilado_igual_ao_numpy`.
+**Onde:** `integrar`; `requirements.txt`; [docs/02, seção 2.8](docs/02_modelo_numerico.md).
+
+### D23 — Banco da versão 1 preservado como `banco_pit_v1`
+**Decisão:** se o `03_gerar_banco.bat` encontrar um `banco_pit` no formato antigo, renomeia a
+pasta para `banco_pit_v1` antes de gerar o novo banco.
+**Motivo:** o formato novo (em partes) não pode misturar-se com o antigo, e nenhum dado do
+usuário deve ser apagado sem pedido.
+**Onde:** `03_gerar_banco.bat`.
