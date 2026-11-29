@@ -58,6 +58,9 @@ O gráfico mostra o recall de cada classe de defeito por tercil de severidade.
    parte disso.**
 3. Os 43,7 % são um **piso metodológico**, não o desempenho possível com este banco.
 
+> **Resultado da CNN 1D:** ver [12_treino_cnn.md](12_treino_cnn.md), que cobre o experimento 1
+> da tabela abaixo e parte dos experimentos 2, 4 e 6.
+
 ## 8.4 Próximos experimentos sugeridos (para o artigo)
 
 | # | Experimento | Pergunta |

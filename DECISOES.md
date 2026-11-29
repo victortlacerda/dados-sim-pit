@@ -157,3 +157,50 @@ pasta para `banco_pit_v1` antes de gerar o novo banco.
 **Motivo:** o formato novo (em partes) não pode misturar-se com o antigo, e nenhum dado do
 usuário deve ser apagado sem pedido.
 **Onde:** `03_gerar_banco.bat`.
+
+### D24 — CNN 1D como modelo principal; Random Forest só como referência
+**Data:** 2026-11-29
+**Decisão:** o modelo do artigo é uma CNN 1D (`treinar_cnn.py`). O Random Forest fica como
+baseline mínimo.
+**Motivo:** a convolução reconhece o mesmo padrão em qualquer profundidade (invariância à
+translação), e o Random Forest trata cada ponto do sinal como variável independente.
+**Onde:** `treinar_cnn.py`; [docs/12](docs/12_treino_cnn.md).
+
+### D25 — Canal de posição z/L na entrada
+**Decisão:** a entrada tem 2 canais: o refletograma e a posição z/L de cada ponto.
+**Motivo:** a convolução sabe "o quê", mas não "onde". O canal de posição permite estimar a
+profundidade do defeito e reconhecer a ponta.
+**Onde:** `tensor_entrada`; [docs/12, seção 12.2](docs/12_treino_cnn.md).
+
+### D26 — Aprendizado multitarefa: classe + β + z/L
+**Decisão:** três cabeças de saída com perda única CE + 2·MSE(β) + 2·MSE(z/L, só defeitos).
+**Motivo:** obriga a rede a "medir" o defeito, e dá ao artigo respostas quantitativas (quanto
+dano, no β de Rausche e Goble, e onde), além da classe.
+**Onde:** `PITNet`, `perda_total`; [docs/12, seção 12.4](docs/12_treino_cnn.md).
+
+### D27 — Arquitetura enxuta para CPU (passo 2 na entrada, 24→96 canais)
+**Decisão:** 179 751 parâmetros, em vez de 334 567.
+**Motivo:** medido: 3 vezes mais rápida em CPU (1 283 contra 439 sinais por segundo com 2
+threads), sem perder resolução útil (0,5 % de L por ponto, contra cerca de 25 % de L do pulso).
+O treino precisa caber num notebook sem placa de vídeo.
+**Onde:** `PITNet`; [docs/12, seção 12.3](docs/12_treino_cnn.md).
+
+### D28 — Seleção do modelo pela validação, com parada antecipada
+**Decisão:** salvar só a época com a maior acurácia de validação e parar após 6 épocas sem
+melhora. O split de teste é usado uma única vez, no fim.
+**Motivo:** evitar escolher o modelo "olhando o teste", o que inflaria o resultado publicado.
+**Onde:** `treinar`; [docs/12, seção 12.5](docs/12_treino_cnn.md).
+
+### D29 — PyTorch (versão CPU) como dependência
+**Decisão:** `torch>=2.2` no `requirements.txt`. No Windows, o pip instala a versão para CPU.
+**Motivo:** é a biblioteca padrão de redes neurais em pesquisa e roda sem placa de vídeo. Os
+testes da rede são pulados automaticamente se o torch não estiver instalado.
+**Onde:** `requirements.txt`, `tests/test_cnn.py`.
+
+### D30 — `99_github.bat` com confirmação e versão do GitHub prevalecendo na 1ª vez
+**Decisão:** na primeira ligação, os arquivos do projeto são substituídos pela versão do GitHub
+(com confirmação). Depois, nada é enviado sem um "S" explícito.
+**Motivo:** a versão anterior fazia um reset "misto" na primeira vez. Se a pasta tivesse
+arquivos de uma versão mais antiga, eles apareceriam como mudanças locais e um envio desfaria
+no GitHub as atualizações mais recentes.
+**Onde:** `99_github.bat`; [docs/00](docs/00_guia_rapido.md).

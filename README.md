@@ -15,7 +15,7 @@ defeito, variando a profundidade, a severidade, o solo e as condições do ensai
 | Passo | Arquivo | O que faz |
 |---|---|---|
 | 1 | `00_instalar.bat` | cria o ambiente Python `.venv` e instala as bibliotecas (só na 1ª vez) |
-| 2 | `RODAR_TUDO.bat` | testes → validação física → figuras → **banco de 100 000 estacas × 3 ensaios = 300 000 sinais** → testes fora da distribuição → classificador de referência → curva de aprendizado |
+| 2 | `RODAR_TUDO.bat` | testes → validação física → figuras → **banco de 100 000 estacas × 3 ensaios = 300 000 sinais** → testes fora da distribuição → classificador de referência → curva de aprendizado → **treino da rede neural (CNN 1D)** |
 | 3 | abrir `banco_pit\` | `partes\` (sinais), `rotulos.csv` (rótulos), `config.json` (configuração) |
 
 O laço no tempo é compilado com numba (cerca de 8 vezes mais rápido). A estimativa num
@@ -36,6 +36,7 @@ Todos os `.bat` ficam na raiz da pasta:
 | `05_testes.bat` | testes automáticos (pytest) |
 | `06_curva_aprendizado.bat` | diz se o banco é grande o bastante |
 | `07_gerar_testes_ood.bat` | três bancos de teste fora da distribuição (ruído, geometria, solo) |
+| `08_treinar_cnn.bat` | treina a rede neural (CNN 1D multitarefa: classe, β e profundidade) e avalia |
 | `RODAR_TUDO.bat` | tudo em sequência, sem perguntas, com registros em `logs\` |
 | `99_github.bat` | liga a pasta ao GitHub e envia as mudanças |
 | `_ambiente.bat` | auxiliar (chamado pelos outros; não precisa rodar) |
@@ -60,6 +61,7 @@ Em Linux/macOS, os mesmos comandos: `python simulador_pit.py validar | exemplos 
 | [09 — Limitações e próximos passos](docs/09_limitacoes_e_proximos_passos.md) | o que o modelo não representa e roteiro do artigo |
 | [10 — Referências](docs/10_referencias.md) | bibliografia, com o que foi tirado de cada uma |
 | [11 — Plano de amostragem](docs/11_amostragem.md) | **quantos dados e como sorteá-los**: Sobol, ensaios repetidos, split por estaca, testes OOD, curva de aprendizado |
+| [12 — Treino da rede neural](docs/12_treino_cnn.md) | por que CNN, arquitetura, aprendizado multitarefa (classe + β + profundidade), procedimento e resultados |
 | [DECISOES.md](DECISOES.md) | registro de todas as decisões e correções, com o motivo |
 
 ---
@@ -85,12 +87,13 @@ para **regressão** da severidade, e não só para classificação.
 ```
 dados-sim-pit/
 ├── simulador_pit.py        # todo o simulador (comentado, com referência ao capítulo da teoria)
+├── treinar_cnn.py          # treino e avaliação da rede neural (docs/12)
 ├── *.bat                   # automação no Windows
 ├── requirements.txt        # bibliotecas
-├── tests/test_fisica.py    # testes automáticos
+├── tests/                  # testes automáticos (física e rede neural)
 ├── figs/                   # figuras usadas na documentação
 ├── dados/amostra_500/      # banco pequeno de exemplo (500 amostras, semente 2026)
-├── docs/                   # documentação didática (capítulos 00–11)
+├── docs/                   # documentação didática (capítulos 00–12)
 └── DECISOES.md             # registro de decisões
 ```
 
@@ -105,5 +108,10 @@ refeitos de forma idêntica, porque a semente fica gravada em `config.json` e em
 - Classificador de referência (Random Forest sobre o refletograma bruto): de 35 % a 47 % de
   acerto em 5 classes conforme o tamanho do treino (1 k a 16 k sinais) (acaso = 20 %), **ainda subindo** com mais
   dados. Por isso o banco padrão tem 10⁵ estacas. Ver [docs/11](docs/11_amostragem.md).
-- Robustez: com ruído mais forte que o do treino, o acerto cai de 42,6 % para 32,6 %. É o
-  principal desafio para modelos melhores. Ver [docs/11, seção 11.6](docs/11_amostragem.md).
+- **Rede neural (CNN 1D multitarefa):** **65,7 %** de acerto no teste, contra 50,7 % do
+  Random Forest no mesmo banco. Bulbo 96 % e estricção 71 %. Estima β com erro médio de 0,15 e a
+  profundidade do defeito com erro médio de 1,4 m. Ver [docs/12](docs/12_treino_cnn.md).
+- **Limiar físico de detecção:** o acerto sobe de cerca de 0,3 para 0,9 quando h/λ passa de
+  0,02 para 0,2. Trincas de mm (h/λ < 0,01) são indistinguíveis da estaca íntegra.
+- **Robustez:** com ruído mais forte que o do treino, a CNN cai para 44 % (o Random Forest cai
+  para 36 %). É o principal ponto a melhorar.

@@ -1,0 +1,221 @@
+# 12 — Treino da rede neural (CNN 1D)
+
+Código: `treinar_cnn.py`. Rodar: `08_treinar_cnn.bat`, que também faz parte do
+`RODAR_TUDO.bat`.
+
+## 12.1 Por que uma CNN, e não o Random Forest?
+
+O Random Forest (capítulo 08) trata os 512 pontos do refletograma como **512 variáveis
+independentes**. Para ele, o ponto 200 não tem nenhuma relação com o ponto 201. Assim, uma
+estricção a 5 m e a mesma estricção a 9 m são padrões **diferentes**, que precisam ser
+aprendidos separadamente. Isso desperdiça dados e explica por que ele confunde estricção com
+bulbo, que têm sinais opostos.
+
+Uma **rede neural convolucional 1D** (CNN) desliza pequenos filtros (de 5 a 7 pontos) ao longo
+do sinal. O mesmo filtro que reconhece "lobo positivo seguido de lobo negativo" funciona em
+qualquer profundidade. Isso se chama **invariância à translação**, e é exatamente o que um
+engenheiro faz ao ler um refletograma: procurar formas, onde quer que elas estejam.
+
+## 12.2 Entrada
+
+| Canal | Conteúdo | Por quê |
+|---|---|---|
+| 0 | refletograma `X_refl` (512 pontos, z/L de 0 a 1,30), com o corte em ±8 e dividido pelo desvio-padrão do treino | escala adequada para a rede; o desvio fica salvo com o modelo |
+| 1 | a própria posição z/L de cada ponto (0 → 1,30) | a convolução não sabe **onde** está; este canal devolve essa informação, necessária para estimar a profundidade e para saber onde fica a ponta |
+
+## 12.3 Arquitetura (`PITNet`)
+
+```
+entrada 2 × 512
+ └─ convolução k=7, passo 2, 24 filtros, BN, ReLU             → 24 × 256
+ └─ bloco residual  24 → 32  (conv k5, BN, ReLU, conv k5, BN, +atalho, ReLU, maxpool 2) → 32 × 128
+ └─ bloco residual  32 → 48                                   → 48 × 64
+ └─ bloco residual  48 → 64                                   → 64 × 32
+ └─ bloco residual  64 → 96                                   → 96 × 16
+ └─ pooling global: média e máximo ao longo do comprimento    → 192
+ └─ dropout 0,2 → densa 128 → ReLU → dropout 0,2
+     ├─ cabeça "classe": 5 valores (logits)  → íntegra / estricção / bulbo / trinca / junta fria
+     ├─ cabeça "β":      1 valor             → β de Rausche e Goble
+     └─ cabeça "z/L":    1 valor             → profundidade relativa do defeito
+```
+
+São **179 751 parâmetros**. O que cada peça faz:
+
+- **BN** (*batch normalization*): mantém a escala dos valores estável entre as camadas, e o
+  treino converge mais rápido.
+- **Bloco residual**: a saída é "entrada + correção", e não uma transformação inteiramente
+  nova. Isso facilita o treino de redes com várias camadas.
+- **Maxpool 2**: divide o comprimento por 2. Cada camada seguinte "enxerga" um trecho maior do
+  sinal; no fim, cada valor resume cerca de 1/16 da estaca.
+- **Pooling global** (média e máximo): resume o sinal inteiro num vetor de tamanho fixo. O
+  máximo captura "existe um lobo forte em algum lugar" e a média captura o comportamento geral.
+- **Dropout**: desliga 20 % dos neurônios aleatoriamente durante o treino, o que reduz o
+  sobreajuste.
+
+**Escolha da largura (medida, 2 threads de CPU, lote de 256):**
+
+| Variante | Parâmetros | Sinais por segundo (treino) |
+|---|---|---|
+| 32→128 canais, sem passo na entrada | 334 567 | 439 |
+| 32→128 canais, passo 2 na entrada | 334 567 | 785 |
+| **24→96 canais, passo 2 (adotada)** | **179 751** | **1 283** |
+| 16→64 canais, passo 2 | 93 239 | 2 025 |
+
+A variante adotada é 3 vezes mais rápida que a primeira, e a capacidade da rede continua
+sobrando para o problema. O passo 2 na entrada não perde informação útil: depois dele, cada
+ponto vale 0,5 % de L, enquanto o pulso ocupa cerca de 25 % de L.
+
+## 12.4 Aprendizado multitarefa
+
+A rede aprende três coisas ao mesmo tempo, com uma perda única:
+
+$$
+\mathcal L = \underbrace{\text{CE}(\text{classe})}_{\text{entropia cruzada}} \;+\; 2\cdot\text{MSE}(\beta) \;+\; 2\cdot\text{MSE}(z/L)_{\text{só defeitos}}
+$$
+
+- **Entropia cruzada** com *label smoothing* de 0,05: a rede é treinada para dar 95 % (e não
+  100 %) à classe certa, o que evita excesso de confiança em sinais ambíguos (trinca fina
+  versus íntegra, por exemplo).
+- **β** (`beta_RG`): o mesmo β de Rausche e Goble (capítulo 01, seção 1.8). Na íntegra, β = 1.
+- **z/L** (`z_rel_defeito`): só entra na perda para estacas com defeito. Na íntegra, a
+  profundidade não existe (NaN) e é ignorada.
+
+**Por que multitarefa?** As três tarefas usam a mesma informação (onde está a reflexão, qual o
+sinal dela, qual o tamanho). Aprender β e z/L obriga a rede a "medir" o defeito, e não só a
+reconhecer padrões, o que costuma melhorar a própria classificação. De quebra, o artigo ganha
+duas respostas quantitativas: **quanto** dano e **onde**.
+
+## 12.5 Procedimento de treino
+
+| Item | Valor | Explicação |
+|---|---|---|
+| Otimizador | AdamW, decaimento de pesos 10⁻⁴ | padrão moderno; o decaimento de pesos limita pesos grandes (regularização) |
+| Taxa de aprendizado | OneCycle, máximo 3·10⁻³, 15 % de aquecimento | sobe no início e desce até quase zero no fim: treino rápido e estável |
+| Lote | 256 sinais | equilíbrio entre velocidade e estabilidade em CPU |
+| Épocas | até 30 | uma época = o treino inteiro visto uma vez |
+| **Parada antecipada** | 6 épocas sem melhorar a **acurácia de validação** | evita treinar além do ponto útil; o modelo salvo é sempre o da melhor época |
+| Corte do gradiente | norma 5 | evita passos gigantes em lotes atípicos |
+| Aumento de dados | ruído gaussiano de 0,02, só no treino | complementa os ensaios repetidos (capítulo 11, seção 11.4) |
+| Semente | 0 | treino reproduzível na mesma máquina |
+
+**Uso dos três splits** (capítulo 11, seção 11.5):
+
+- `treino` ajusta os pesos;
+- `val` escolhe a melhor época;
+- `teste` é usado **uma única vez**, no fim, para o número que vai para o artigo;
+- os bancos `banco_ood_*` medem a robustez.
+
+## 12.6 Resultados (servidor de 2 núcleos)
+
+**Configuração:**
+
+- banco de 30 000 estacas × 3 ensaios (72 000 sinais de treino, 9 000 de validação e 9 000 de
+  teste);
+- bancos OOD de 2 000 estacas cada;
+- semente mestre 12345.
+
+Com o banco padrão de 100 000 estacas, espere resultados iguais ou melhores (capítulo 11).
+
+**Treino:** 17 épocas em 16,9 min (cerca de 58 s por época). A parada antecipada atuou: a
+melhor validação (0,665) foi na época 11.
+
+![Curvas de treino](../figs/cnn_curvas_treino.png)
+
+### CNN × Random Forest, mesmo banco e mesmo teste
+
+| Conjunto | Random Forest (40 k sinais de treino) | **CNN 1D** | Ganho |
+|---|---|---|---|
+| teste (mesma distribuição) | 0,507 | **0,657** | +15,0 pontos |
+| `ood_ruido` | 0,361 | **0,441** | +8,0 |
+| `ood_geometria` | 0,441 | **0,638** | +19,7 |
+| `ood_solo` | 0,477 | **0,621** | +14,4 |
+
+**Recall por classe no teste:**
+
+| Classe | Random Forest | **CNN** |
+|---|---|---|
+| íntegra | 0,471 | **0,872** |
+| estricção | 0,629 | **0,711** |
+| bulbo | 0,775 | **0,958** |
+| trinca | **0,349** | 0,153 |
+| junta fria | 0,311 | **0,591** |
+
+![Matriz de confusão](../figs/cnn_matriz_confusao.png)
+
+### β e profundidade (teste)
+
+| Grandeza | Teste | `ood_ruido` | `ood_geometria` | `ood_solo` |
+|---|---|---|---|---|
+| MAE de β (só defeitos) | 0,146 | 0,240 | 0,158 | 0,164 |
+| acerto da faixa de β | 0,446 | 0,328 | 0,444 | 0,423 |
+| MAE de z/L | 0,095 | 0,164 | 0,103 | 0,105 |
+| MAE de z (m) | 1,42 | 2,46 | 2,90 | 1,57 |
+
+### Detectabilidade
+
+![Detectabilidade](../figs/cnn_detectabilidade.png)
+
+### Leitura dos resultados
+
+1. **A CNN supera o Random Forest em todos os conjuntos**, com 15 pontos a mais no teste,
+   usando 72 mil sinais de treino contra 40 mil do Random Forest. Essa diferença de volume não
+   explica o ganho: pela curva de aprendizado, o Random Forest ganharia só uns 3 pontos com o
+   dobro de dados ([11](11_amostragem.md)). O maior ganho é na geometria fora da distribuição
+   (+19,7): a invariância à translação ajuda quando as estacas são mais longas que as do treino.
+2. **Bulbo (0,96) e estricção (0,71) são quase resolvidos.** A maior parte dos erros de
+   estricção vai para junta fria, que tem reflexão do mesmo sinal (capítulo 03, seção 3.4).
+3. **A trinca fica abaixo do acaso e é prevista como íntegra.** Isso não é falha da rede, e sim
+   **física**: o gráfico de detectabilidade mostra que todas as trincas do banco têm h/λ entre
+   0,001 e 0,007, e nessa faixa a reflexão é menor que o ruído. O Random Forest "acerta" mais
+   trincas (0,35) só porque chuta trinca com mais frequência, o que também derruba a precisão
+   dele na classe íntegra.
+4. **Existe um limiar de detecção nítido em h/λ:** junta fria e estricção passam de cerca de
+   0,3 para mais de 0,7 de recall entre h/λ ≈ 0,02 e 0,2. **É o resultado central para o
+   artigo:** um mapa quantitativo do que o PIT consegue ou não enxergar.
+5. **Robustez:** o ruído forte é o pior caso (0,657 → 0,441), seguido do solo mais amortecido
+   (0,621) e da geometria (0,638). Caminhos de melhoria: mais ensaios repetidos e aumento de
+   dados com ruído mais forte no treino.
+6. **β:** o erro médio de cerca de 0,15 é razoável, mas o acerto da faixa de Rausche e Goble
+   (0,45) é baixo, porque as faixas são estreitas (0,2 de largura) perto do limiar entre "dano
+   leve" e "uniforme". É uma questão a explorar no artigo, junto com o método β clássico.
+
+### Implicação para o banco
+
+Como as trincas de 3 a 30 mm são fisicamente invisíveis com pulsos de 0,5 a 1,5 ms, há duas
+opções para o artigo:
+
+- **Manter** a classe e apresentá-la como o caso-limite que o ensaio não resolve. É honesto e
+  informativo.
+- **Agrupar** trinca com íntegra numa tarefa "detectável × não detectável".
+
+Uma decisão como essa deve ser registrada no `DECISOES.md` antes de mudar o banco.
+
+## 12.7 Arquivos gerados
+
+| Arquivo | Conteúdo |
+|---|---|
+| `modelo.pt` | pesos da melhor época, desvio de normalização, configuração e classes |
+| `historico.csv` | por época: perdas (total, classe, β, z), acurácia e erro médio absoluto de β e z/L na validação, taxa de aprendizado e tempo |
+| `curvas_treino.png` | gráfico do histórico |
+| `relatorio.txt`, `metricas.json` | métricas completas do teste e de cada banco OOD |
+| `matriz_confusao.png` | matriz de confusão do teste, normalizada por linha |
+| `detectabilidade.png` | recall por quintis de h/λ e de severidade, para cada tipo de defeito |
+| `predicoes_teste.csv` | por sinal de teste: classe real e prevista, probabilidade, β e z/L reais e previstos |
+
+Para só avaliar um modelo já treinado (em outro banco, por exemplo):
+
+```
+python treinar_cnn.py --avaliar resultados_cnn/modelo.pt --banco banco_pit --ood banco_ood_ruido
+```
+
+## 12.8 Como ler os resultados
+
+- **Acurácia × F1 macro:** com classes balanceadas, os dois ficam próximos. O F1 macro pune
+  classes com recall muito baixo.
+- **MAE de β nos defeitos:** é o erro médio na razão de impedâncias. Um MAE de 0,10 quer dizer
+  que um β real de 0,70 ("dano") é estimado, em média, entre 0,60 e 0,80.
+- **Acerto da faixa de β:** compara a faixa de Rausche e Goble obtida do β previsto com a
+  faixa verdadeira. Um β previsto a menos de 0,05 de 1,0 conta como "uniforme".
+- **MAE de z:** o erro de localização do defeito, em z/L e em metros.
+- **Detectabilidade × h/λ:** este é o gráfico central para o artigo, porque separa o que é
+  limite físico do ensaio do que é limite do modelo.

@@ -4,6 +4,7 @@ rem  RODAR_TUDO.bat - faz tudo em sequencia, sem perguntas:
 rem    00 instalar -> 05 testes -> 01 validar -> 02 figuras
 rem    -> 03 banco principal (N estacas x K ensaios)
 rem    -> 07 testes fora da distribuicao -> 04 baseline -> 06 curva de aprendizado
+rem    -> 08 treino da rede neural (CNN), 30 epocas
 rem  Uso:  RODAR_TUDO.bat               (100000 estacas x 3 ensaios)
 rem        RODAR_TUDO.bat 20000 3       (N e K escolhidos)
 rem  Pode ser interrompido e rodado de novo: a geracao continua de onde parou.
@@ -41,7 +42,11 @@ echo.
 echo ================= 06_curva_aprendizado =================
 call 06_curva_aprendizado.bat auto
 echo 06_curva_aprendizado concluido %time% >> logs\00_resumo.log
+echo.
+echo ================= 08_treinar_cnn =================
+call 08_treinar_cnn.bat auto 30
+echo 08_treinar_cnn concluido %time% >> logs\00_resumo.log
 echo Fim: %date% %time% >> logs\00_resumo.log
 echo.
-echo [OK] Tudo pronto. Registros em logs\, figuras em figs\, bancos em banco_pit\ e banco_ood_*\
+echo [OK] Tudo pronto. Registros em logs\, figuras em figs\, bancos em banco_pit\ e banco_ood_*\, rede em resultados_cnn\
 pause

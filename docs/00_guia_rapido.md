@@ -27,13 +27,14 @@ Clique duas vezes em **`RODAR_TUDO.bat`**. Para escolher outro número de amostr
 
 | Etapa | O que deve aparecer | Registro |
 |---|---|---|
-| testes | `11 passed` | `logs\05_testes.log` |
+| testes | `16 passed` | `logs\05_testes.log` |
 | validação | várias linhas `OK` e no fim `VALIDAÇÃO: OK` | `logs\01_validar.log` |
 | figuras | `figuras em figs` | `logs\02_figuras.log` |
 | banco principal | `parte j/50 (... estacas, ... s)` e no fim `[OK] 300000 sinais` | na tela |
 | testes fora da distribuição | três bancos `banco_ood_*` | na tela |
 | baseline | tabela de precisão/recall e matriz de confusão, no teste e nos bancos OOD | `logs\baseline.txt` |
 | curva de aprendizado | tabela n × acurácia e o veredito na última linha | `logs\curva_aprendizado.txt` |
+| rede neural (CNN) | uma linha por época (perda, acurácia de validação, erros de β e z/L) e no fim o relatório do teste e dos bancos OOD | `logs\treino_cnn.txt` e `resultados_cnn\` |
 
 `logs\00_resumo.log` registra o horário em que cada etapa terminou.
 
@@ -77,18 +78,22 @@ O significado de cada coluna está em [06_banco_de_dados.md](06_banco_de_dados.m
 | só os testes | `05_testes.bat` |
 | saber se o banco é grande o bastante | `06_curva_aprendizado.bat` |
 | só os testes fora da distribuição | `07_gerar_testes_ood.bat` |
+| treinar a rede neural | `08_treinar_cnn.bat` (pergunta o nº de épocas; `08_treinar_cnn.bat auto 3` para teste rápido) |
 
-## Mandar para o GitHub
+## Sincronizar com o GitHub
 
 `99_github.bat`:
 
-- **Na 1ª vez**, liga a pasta ao repositório `victortlacerda/dados-sim-pit` sem apagar nada
-  daqui.
-- **Nas outras vezes**, baixa as mudanças do GitHub, mostra o que mudou aqui, pede uma
-  mensagem e envia.
+- **Na 1ª vez:** liga a pasta ao repositório `victortlacerda/dados-sim-pit`. Os arquivos do
+  projeto (código, .bat, docs) passam a ser a versão do GitHub, a mais nova. Ele pede
+  confirmação antes. Bancos, logs, resultados e `.venv` não são tocados.
+- **Nas outras vezes:**
+  1. baixa as mudanças do GitHub;
+  2. mostra o que você mudou aqui;
+  3. **só envia se você digitar S**. A resposta padrão é N, que não envia nada.
 
-A pasta `banco_pit` não sobe para o GitHub (está no `.gitignore`), porque é grande e pode ser
-regenerada pela semente.
+A pasta `banco_pit` e os outros bancos não sobem para o GitHub (estão no `.gitignore`),
+porque são grandes e podem ser regenerados pela semente.
 
 ## Para mudar faixas de parâmetros
 

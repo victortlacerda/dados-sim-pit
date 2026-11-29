@@ -5,3 +5,4 @@ matplotlib>=3.7    # figuras (comando "exemplos")
 scikit-learn>=1.3  # classificador de referência (comando "baseline")
 pytest>=7          # testes automáticos (05_testes.bat)
 numba>=0.58       # compila o laço no tempo (~8x mais rápido); opcional
+torch>=2.2        # rede neural (08_treinar_cnn.bat); no Windows o pip instala a versao para CPU
