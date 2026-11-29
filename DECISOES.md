@@ -203,4 +203,6 @@ testes da rede são pulados automaticamente se o torch não estiver instalado.
 **Motivo:** a versão anterior fazia um reset "misto" na primeira vez. Se a pasta tivesse
 arquivos de uma versão mais antiga, eles apareceriam como mudanças locais e um envio desfaria
 no GitHub as atualizações mais recentes.
+Também reconhece o caso em que os arquivos da pasta já são iguais à versão mais nova do GitHub
+(cópia feita pelo Claude) e só atualiza o histórico local, sem tentar mesclar.
 **Onde:** `99_github.bat`; [docs/00](docs/00_guia_rapido.md).

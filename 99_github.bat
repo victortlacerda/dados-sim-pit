@@ -33,6 +33,17 @@ goto :fim
 
 :sincronizar
 echo === 1. Baixando mudancas do GitHub ===
+git fetch origin main || ( echo [ERRO] falha ao baixar do GitHub & goto :fim )
+rem Caso especial: os arquivos daqui JA SAO iguais a versao mais nova do GitHub
+rem (por exemplo, copiados pelo Claude). So o historico local e atualizado.
+git add -A
+git diff --cached --quiet origin/main && (
+    git reset -q --soft origin/main
+    git reset -q
+    echo Pasta igual a versao mais nova do GitHub. Historico local atualizado.
+    goto :fim
+)
+git reset -q
 git pull --rebase --autostash origin main || ( echo [ERRO] conflito ao baixar. Nada foi enviado. & goto :fim )
 echo.
 echo === 2. Mudancas feitas AQUI (ainda nao enviadas) ===
