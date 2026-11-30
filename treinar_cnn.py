@@ -23,10 +23,16 @@ COMANDOS
   python treinar_cnn.py --banco banco_pit --epocas 3 --max-treino 20000   # teste rápido
   python treinar_cnn.py --banco banco_pit --ood banco_ood_ruido banco_ood_solo
   python treinar_cnn.py --avaliar resultados_cnn/modelo.pt --banco banco_pit   # só avaliar
+  python treinar_cnn.py --banco banco_pit --recomecar          # ignora treino salvo e começa do zero
+
+Se o treino parar no meio, rode o MESMO comando de novo: ele continua de onde
+parou (estado_treino.pt), com resultado idêntico ao de um treino sem interrupção.
 
 SAÍDAS (pasta --saida, padrão resultados_cnn/)
 ----------------------------------------------
   modelo.pt               pesos da melhor época + normalização + configuração
+  estado_treino.pt        estado completo da última época (para retomar)
+  treino.log              registro, com data e hora, de cada época e de qualquer erro
   historico.csv           perda e métricas de treino/validação por época
   curvas_treino.png       gráfico do histórico
   relatorio.txt           relatório completo (teste e OOD)
@@ -64,6 +70,39 @@ AZUL = sp.AZUL
 # colunas do rotulos.csv usadas no treino e na avaliação
 COLUNAS = ("id", "grupo", "realizacao", "split", "classe", "severidade", "perfil",
            "beta_RG", "faixa_beta_RG", "z_rel_defeito", "L", "comp_sobre_lambda")
+
+
+# ===========================================================================
+# 0. REGISTRO EM ARQUIVO E PROTEÇÃO CONTRA SUSPENSÃO
+# ===========================================================================
+_ARQ_LOG = None
+
+
+def log(msg=""):
+    """Escreve na tela E no arquivo <saida>/treino.log (com data e hora no arquivo)."""
+    print(msg, flush=True)
+    if _ARQ_LOG:
+        with open(_ARQ_LOG, "a", encoding="utf-8") as fh:
+            for linha in str(msg).splitlines() or [""]:
+                fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {linha}\n")
+
+
+def impedir_suspensao(ativo):
+    """
+    No Windows, pede ao sistema para NÃO suspender enquanto o treino roda
+    (SetThreadExecutionState). É desfeito ao terminar. Não impede a suspensão
+    por fechar a tampa do notebook, nem o desligamento manual.
+    Em outros sistemas, não faz nada.
+    """
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+        flags = ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if ativo else 0)
+        ctypes.windll.kernel32.SetThreadExecutionState(flags)
+    except Exception:
+        pass
 
 
 # ===========================================================================
@@ -107,25 +146,45 @@ class Normalizador:
     def __init__(self, desvio=None):
         self.desvio = desvio
 
-    def ajustar(self, X):
-        self.desvio = float(np.std(np.clip(X, -self.LIM, self.LIM))) + 1e-6
+    def ajustar(self, X, n_max=50000):
+        """Desvio-padrão (após o corte) estimado em até n_max sinais do treino."""
+        Xa = X[:n_max] if len(X) > n_max else X
+        self.desvio = float(np.std(np.clip(Xa, -self.LIM, self.LIM))) + 1e-6
         return self
 
     def __call__(self, X):
-        return np.clip(X, -self.LIM, self.LIM) / self.desvio
+        """Aplica no próprio array (sem cópia extra, para economizar memória)."""
+        np.clip(X, -self.LIM, self.LIM, out=X)
+        X /= self.desvio
+        return X
 
 
-def tensor_entrada(Xn):
+def tensor_sinais(Xn):
+    """Sinais normalizados como tensor (n, 512), compartilhando a memória do array."""
+    return torch.from_numpy(np.ascontiguousarray(Xn, dtype=np.float32))
+
+
+_POS = {}
+
+
+def com_posicao(xb):
     """
-    Monta a entrada da rede com 2 canais:
+    Monta a entrada da rede para um LOTE, com 2 canais:
       canal 0: refletograma normalizado
       canal 1: posição z/L de cada ponto (0 → 1,30)
     O canal de posição informa à rede ONDE está cada ponto, o que uma
     convolução sozinha não sabe (ela é invariante à translação).
+    É montado lote a lote para não duplicar o banco inteiro na memória.
     """
-    n, m = Xn.shape
-    pos = np.broadcast_to(np.linspace(0, 1.3, m, dtype=np.float32), (n, m))
-    return torch.from_numpy(np.stack([Xn, pos], axis=1).astype(np.float32))
+    m = xb.shape[1]
+    if m not in _POS:
+        _POS[m] = torch.linspace(0, 1.3, m)
+    return torch.stack([xb, _POS[m].expand_as(xb)], dim=1)
+
+
+def tensor_entrada(Xn):
+    """Entrada completa (n, 2, 512) — usada só em testes e conjuntos pequenos."""
+    return com_posicao(tensor_sinais(np.array(Xn, dtype=np.float32)))
 
 
 # ===========================================================================
@@ -211,92 +270,170 @@ def perda_total(saida, y, beta, zrel, pesos):
 
 
 @torch.no_grad()
-def prever(modelo, X_tensor, lote=1024):
-    """Previsões em lotes: (classe, probabilidades, β, z/L)."""
+def prever(modelo, Xt, lote=1024):
+    """Previsões em lotes a partir dos sinais (n, 512): (classe, probabilidades, β, z/L)."""
     modelo.eval()
     ps, bs, zs = [], [], []
-    for i in range(0, len(X_tensor), lote):
-        lg, b, z = modelo(X_tensor[i:i + lote])
+    for i in range(0, len(Xt), lote):
+        lg, b, z = modelo(com_posicao(Xt[i:i + lote]))
         ps.append(torch.softmax(lg, 1)); bs.append(b); zs.append(z)
     P = torch.cat(ps).numpy()
     return P.argmax(1), P, torch.cat(bs).numpy(), torch.cat(zs).numpy()
 
 
+# argumentos que precisam ser iguais para continuar um treino interrompido
+CHAVES_RETOMADA = ("epocas", "lote", "lr", "weight_decay", "dropout", "peso_beta", "peso_z",
+                   "ruido_aug", "max_treino", "seed")
+
+
+def _compativel(args_antigos, a):
+    """O treino salvo foi feito com os mesmos parâmetros e no mesmo banco?"""
+    if os.path.normcase(os.path.abspath(args_antigos.get("banco", ""))) != \
+            os.path.normcase(os.path.abspath(a.banco)):
+        return False, "banco diferente"
+    for k in CHAVES_RETOMADA:
+        if k in args_antigos and args_antigos[k] != getattr(a, k):
+            return False, f"parâmetro '{k}' diferente ({args_antigos[k]} → {getattr(a, k)})"
+    return True, ""
+
+
+def _salvar_estado(arq, **dados):
+    """Grava o estado completo do treino de forma atômica (nunca fica arquivo pela metade)."""
+    tmp = arq + ".tmp"
+    torch.save(dados, tmp)
+    os.replace(tmp, arq)
+
+
 def treinar(a):
+    """
+    Treina a rede (docs/12, seção 12.9).
+      - Se a pasta --saida tem estado_treino.pt de um treino interrompido com os
+        mesmos parâmetros, CONTINUA de onde parou, de forma exata: pesos,
+        otimizador, agenda da taxa de aprendizado, histórico e gerador aleatório.
+        O resultado é idêntico ao de um treino sem interrupção.
+      - Se a pasta tem resultados sem esse estado (versão anterior do script),
+        eles são guardados em <saida>_v1 (ou _v2, ...) e o treino começa do zero.
+      - --recomecar faz o mesmo de propósito: guarda o que existe e começa do zero.
+    """
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
     torch.set_num_threads(a.threads)
     os.makedirs(a.saida, exist_ok=True)
     t_ini = time.time()
+    arq_modelo = os.path.join(a.saida, "modelo.pt")
+    arq_estado = os.path.join(a.saida, "estado_treino.pt")
 
-    print("Carregando dados...", flush=True)
+    log("Carregando dados...")
     Xtr, ytr, btr, ztr, _ = preparar(a.banco, "treino", a.max_treino, a.seed)
     Xva, yva, bva, zva, _ = preparar(a.banco, "val", a.max_val, a.seed)
     if len(yva) == 0:
         sys.exit("[ERRO] banco sem split 'val'. Gere com a versão atual do simulador (03_gerar_banco.bat).")
-    norm = Normalizador().ajustar(Xtr)
-    Ttr, Tva = tensor_entrada(norm(Xtr)), tensor_entrada(norm(Xva))
-    ytr_t, btr_t, ztr_t = map(torch.from_numpy, (ytr, btr, ztr))
-    yva_t, bva_t, zva_t = map(torch.from_numpy, (yva, bva, zva))
-    del Xtr, Xva
 
     modelo = PITNet(dropout=a.dropout)
-    print(f"treino: {len(ytr)} sinais | validação: {len(yva)} | parâmetros da rede: "
-          f"{n_parametros(modelo):,} | threads: {a.threads}", flush=True)
     otim = torch.optim.AdamW(modelo.parameters(), lr=a.lr, weight_decay=a.weight_decay)
-    passos = a.epocas * math.ceil(len(ytr) / a.lote)
-    sched = torch.optim.lr_scheduler.OneCycleLR(otim, max_lr=a.lr, total_steps=passos,
+    passos_ep = math.ceil(len(ytr) / a.lote)
+    sched = torch.optim.lr_scheduler.OneCycleLR(otim, max_lr=a.lr, total_steps=a.epocas * passos_ep,
                                                 pct_start=0.15)
+    hist, melhor, sem_melhora, inicio, desvio = [], -1.0, 0, 1, None
+
+    # ---- retomada ou começo do zero ---------------------------------------
+    retomou = False
+    if not a.recomecar and os.path.exists(arq_estado):
+        est = torch.load(arq_estado, map_location="cpu", weights_only=False)
+        ok, motivo = _compativel(est["args"], a)
+        if ok:
+            modelo.load_state_dict(est["modelo"]); otim.load_state_dict(est["otim"])
+            sched.load_state_dict(est["sched"]); torch.set_rng_state(est["rng"])
+            hist, melhor, sem_melhora = est["hist"], est["melhor"], est["sem_melhora"]
+            desvio, inicio = est["desvio"], est["epoca"] + 1
+            if est.get("concluido"):
+                inicio = a.epocas + 1
+            retomou = True
+            log(f"RETOMANDO o treino salvo: {est['epoca']} épocas feitas, melhor validação {melhor:.3f}.")
+        else:
+            log(f"[AVISO] o treino salvo em {a.saida} usou outros parâmetros ({motivo}).")
+    existentes = [n for n in ("modelo.pt", "historico.csv", "estado_treino.pt")
+                  if os.path.exists(os.path.join(a.saida, n))]
+    if not retomou and existentes:
+        # resultados que não serão continuados (versão anterior do script, parâmetros
+        # diferentes ou --recomecar): guardados em <saida>_v1, _v2, ... — nada é apagado
+        k = 1
+        while os.path.exists(f"{os.path.normpath(a.saida)}_v{k}"):
+            k += 1
+        destino = f"{os.path.normpath(a.saida)}_v{k}"
+        os.makedirs(destino)
+        for nome in os.listdir(a.saida):
+            if nome != os.path.basename(_ARQ_LOG or ""):
+                os.replace(os.path.join(a.saida, nome), os.path.join(destino, nome))
+        log(f"Resultados anteriores guardados em {destino} (nada foi apagado). Treinando do zero.")
+
+    norm = Normalizador(desvio) if desvio else Normalizador().ajustar(Xtr)
+    Ttr, Tva = tensor_sinais(norm(Xtr)), tensor_sinais(norm(Xva))   # mesma memória, sem cópia
+    ytr_t, btr_t, ztr_t = map(torch.from_numpy, (ytr, btr, ztr))
+    log(f"treino: {len(ytr)} sinais | validação: {len(yva)} | parâmetros da rede: "
+        f"{n_parametros(modelo):,} | threads: {a.threads} | épocas {inicio} a {a.epocas}")
     pesos = (a.peso_beta, a.peso_z)
 
-    hist, melhor, sem_melhora = [], -1.0, 0
-    arq_modelo = os.path.join(a.saida, "modelo.pt")
-    for ep in range(1, a.epocas + 1):
-        t0 = time.time()
-        modelo.train()
-        perm = torch.randperm(len(ytr_t))
-        soma, n_lotes = np.zeros(4), 0
-        for i in range(0, len(perm), a.lote):
-            j = perm[i:i + a.lote]
-            xb = Ttr[j]
-            if a.ruido_aug > 0:          # aumento de dados: ruído extra só no treino
-                xb = xb.clone()
-                xb[:, 0] += a.ruido_aug * torch.randn_like(xb[:, 0])
-            saida = modelo(xb)
-            L, partes = perda_total(saida, ytr_t[j], btr_t[j], ztr_t[j], pesos)
-            otim.zero_grad(set_to_none=True)
-            L.backward()
-            nn.utils.clip_grad_norm_(modelo.parameters(), 5.0)
-            otim.step()
-            sched.step()
-            soma += [L.item(), *partes]
-            n_lotes += 1
-        # validação
-        cls_va, _, b_va, z_va = prever(modelo, Tva)
-        acc_va = float(np.mean(cls_va == yva))
-        mae_b = float(np.mean(np.abs(b_va - bva)))
-        mz = ~np.isnan(zva)
-        mae_z = float(np.mean(np.abs(z_va[mz] - zva[mz]))) if mz.any() else np.nan
-        lt = soma / n_lotes
-        hist.append(dict(epoca=ep, perda=lt[0], perda_classe=lt[1], perda_beta=lt[2], perda_z=lt[3],
-                         acc_val=acc_va, mae_beta_val=mae_b, mae_zrel_val=mae_z,
-                         lr=sched.get_last_lr()[0], seg=time.time() - t0))
-        marca = ""
-        if acc_va > melhor:
-            melhor, sem_melhora, marca = acc_va, 0, "  ← melhor (salvo)"
-            torch.save(dict(estado=modelo.state_dict(), desvio=norm.desvio, dropout=a.dropout,
-                            epoca=ep, acc_val=acc_va, args=vars(a), classes=CLASSES), arq_modelo)
-        else:
-            sem_melhora += 1
-        print(f"época {ep:>3d}/{a.epocas}  perda {lt[0]:.3f}  | val: acurácia {acc_va:.3f}  "
-              f"MAE β {mae_b:.3f}  MAE z/L {mae_z:.3f}  | {time.time() - t0:.0f} s{marca}", flush=True)
-        _gravar_historico(hist, a.saida)
-        if sem_melhora >= a.paciencia:
-            print(f"Parada antecipada: {a.paciencia} épocas sem melhorar na validação.")
-            break
-    print(f"Treino concluído em {(time.time() - t_ini) / 60:.1f} min. Melhor acurácia de validação: "
-          f"{melhor:.3f}", flush=True)
-    _grafico_historico(hist, a.saida)
+    def salvar(ep, concluido=False):
+        _salvar_estado(arq_estado, modelo=modelo.state_dict(), otim=otim.state_dict(),
+                       sched=sched.state_dict(), rng=torch.get_rng_state(), hist=hist,
+                       melhor=melhor, sem_melhora=sem_melhora, desvio=norm.desvio, epoca=ep,
+                       args=vars(a), concluido=concluido)
+
+    impedir_suspensao(True)
+    try:
+        for ep in range(inicio, a.epocas + 1):
+            t0 = time.time()
+            modelo.train()
+            perm = torch.randperm(len(ytr_t))
+            soma, n_lotes = np.zeros(4), 0
+            for i in range(0, len(perm), a.lote):
+                j = perm[i:i + a.lote]
+                xb = Ttr[j]                  # indexação cria uma cópia só do lote
+                if a.ruido_aug > 0:          # aumento de dados: ruído extra só no treino
+                    xb += a.ruido_aug * torch.randn_like(xb)
+                saida = modelo(com_posicao(xb))
+                L, partes = perda_total(saida, ytr_t[j], btr_t[j], ztr_t[j], pesos)
+                otim.zero_grad(set_to_none=True)
+                L.backward()
+                nn.utils.clip_grad_norm_(modelo.parameters(), 5.0)
+                otim.step()
+                sched.step()
+                soma += [L.item(), *partes]
+                n_lotes += 1
+            # validação
+            cls_va, _, b_va, z_va = prever(modelo, Tva)
+            acc_va = float(np.mean(cls_va == yva))
+            mae_b = float(np.mean(np.abs(b_va - bva)))
+            mz = ~np.isnan(zva)
+            mae_z = float(np.mean(np.abs(z_va[mz] - zva[mz]))) if mz.any() else np.nan
+            lt = soma / n_lotes
+            hist.append(dict(epoca=ep, perda=lt[0], perda_classe=lt[1], perda_beta=lt[2], perda_z=lt[3],
+                             acc_val=acc_va, mae_beta_val=mae_b, mae_zrel_val=mae_z,
+                             lr=sched.get_last_lr()[0], seg=time.time() - t0))
+            marca = ""
+            if acc_va > melhor:
+                melhor, sem_melhora, marca = acc_va, 0, "  ← melhor (salvo)"
+                torch.save(dict(estado=modelo.state_dict(), desvio=norm.desvio, dropout=a.dropout,
+                                epoca=ep, acc_val=acc_va, args=vars(a), classes=CLASSES), arq_modelo)
+            else:
+                sem_melhora += 1
+            parar = sem_melhora >= a.paciencia
+            salvar(ep, concluido=parar or ep == a.epocas)
+            _gravar_historico(hist, a.saida)
+            log(f"época {ep:>3d}/{a.epocas}  perda {lt[0]:.3f}  | val: acurácia {acc_va:.3f}  "
+                f"MAE β {mae_b:.3f}  MAE z/L {mae_z:.3f}  | {(time.time() - t0) / 60:.1f} min{marca}")
+            if parar:
+                log(f"Parada antecipada: {a.paciencia} épocas sem melhorar na validação.")
+                break
+    finally:
+        impedir_suspensao(False)
+    if inicio > a.epocas:
+        log("Treino já estava concluído; indo direto para a avaliação.")
+    log(f"Treino concluído ({(time.time() - t_ini) / 60:.1f} min nesta execução). "
+        f"Melhor acurácia de validação: {melhor:.3f}")
+    if hist:
+        _grafico_historico(hist, a.saida)
     return arq_modelo
 
 
@@ -347,7 +484,7 @@ def avaliar_conjunto(modelo, norm, banco, split, rotulo):
     X, y, beta, zrel, rot = preparar(banco, split)
     if len(y) == 0:
         return None
-    cls, P, b_hat, z_hat = prever(modelo, tensor_entrada(norm(X)))
+    cls, P, b_hat, z_hat = prever(modelo, tensor_sinais(norm(X)))
     m_def = ~np.isnan(zrel)
     L = np.array([_float(r.get("L")) for r in rot])
     mat = np.zeros((len(CLASSES), len(CLASSES)), int)
@@ -398,7 +535,7 @@ def texto_metricas(met):
 def avaliar(a, arq_modelo):
     modelo, norm, ck = carregar_modelo(arq_modelo)
     os.makedirs(a.saida, exist_ok=True)
-    print(f"\nAvaliando {arq_modelo} (época {ck['epoca']}, acurácia de validação {ck['acc_val']:.3f})")
+    log(f"\nAvaliando {arq_modelo} (época {ck['epoca']}, acurácia de validação {ck['acc_val']:.3f})")
     textos, todas = [], []
     res = avaliar_conjunto(modelo, norm, a.banco, "teste", "teste (mesma distribuição)")
     if res is None:
@@ -410,7 +547,7 @@ def avaliar(a, arq_modelo):
         if r:
             textos.append(texto_metricas(r[0])); todas.append(r[0])
     texto = "\n\n".join(textos)
-    print(texto)
+    log(texto)
     with open(os.path.join(a.saida, "relatorio.txt"), "w", encoding="utf-8") as fh:
         fh.write(texto + "\n")
     with open(os.path.join(a.saida, "metricas.json"), "w", encoding="utf-8") as fh:
@@ -424,7 +561,7 @@ def avaliar(a, arq_modelo):
             w.writerow([r.get("id"), r.get("grupo"), CLASSES[yi], CLASSES[ci], f"{p[ci]:.3f}",
                         f"{b:.3f}", f"{bh:.3f}", "" if np.isnan(z) else f"{z:.3f}", f"{zh:.3f}"])
     _graficos_avaliacao(met_te, ex_te, a.saida)
-    print(f"\nresultados em {a.saida}")
+    log(f"\nresultados em {a.saida}")
 
 
 def _graficos_avaliacao(met, ex, pasta):
@@ -488,11 +625,14 @@ def _graficos_avaliacao(met, ex, pasta):
 # 5. LINHA DE COMANDO
 # ===========================================================================
 def main():
+    global _ARQ_LOG
     ap = argparse.ArgumentParser(description="Treino de CNN 1D multitarefa nos refletogramas do PIT")
     ap.add_argument("--banco", default="banco_pit", help="banco principal (com splits)")
     ap.add_argument("--ood", nargs="*", default=[], help="bancos fora da distribuição para avaliar")
     ap.add_argument("--saida", default="resultados_cnn", help="pasta de resultados")
     ap.add_argument("--avaliar", default="", help="só avalia este modelo.pt (não treina)")
+    ap.add_argument("--recomecar", action="store_true",
+                    help="ignora treino interrompido na pasta --saida e treina do zero")
     ap.add_argument("--epocas", type=int, default=30)
     ap.add_argument("--paciencia", type=int, default=6, help="épocas sem melhora até parar")
     ap.add_argument("--lote", type=int, default=256, help="sinais por passo de otimização")
@@ -507,8 +647,24 @@ def main():
     ap.add_argument("--threads", type=int, default=max(1, os.cpu_count() or 1))
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
-    arq = a.avaliar or treinar(a)
-    avaliar(a, arq)
+    os.makedirs(a.saida, exist_ok=True)
+    _ARQ_LOG = os.path.join(a.saida, "avaliacao.log" if a.avaliar else "treino.log")
+    log("=" * 70)
+    log("início: python " + " ".join(sys.argv))
+    try:
+        arq = a.avaliar or treinar(a)
+        avaliar(a, arq)
+        log("fim: OK")
+    except KeyboardInterrupt:
+        log("[INTERROMPIDO] pelo usuário (Ctrl+C ou janela fechada). "
+            "Rode de novo para continuar de onde parou.")
+        raise
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        log("[ERRO] o programa parou com este erro:\n" + traceback.format_exc())
+        raise
 
 
 if __name__ == "__main__":

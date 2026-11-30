@@ -64,11 +64,20 @@ campo simulado (SNR ≥ 22 dB, ou seja, cerca de 8 %).
 | `test_realizacoes_mesma_fisica_ruido_diferente` | K ensaios: mesma estaca, ruídos diferentes |
 | `test_laco_compilado_igual_ao_numpy` | versão numba do laço no tempo = versão numpy de referência |
 
-Os testes da rede neural ficam em `tests/test_cnn.py` (formato das saídas, canal de posição,
-perda sem z na íntegra, normalizador ajustado só no treino e queda da perda num lote fixo).
-Ver [12_treino_cnn.md](12_treino_cnn.md).
+Os testes da rede neural ficam em `tests/test_cnn.py`:
 
-Resultado atual: **16 passed** (11 do simulador e 5 da rede).
+- formato das saídas;
+- canal de posição;
+- perda sem z na íntegra;
+- normalizador ajustado só no treino;
+- queda da perda num lote fixo;
+- retomada de um treino concluído e arquivamento de resultados antigos em `_v1`.
+
+A retomada **exata** depois de uma interrupção no meio do treino foi verificada à mão: um
+treino interrompido por Ctrl+C após a 1ª época e retomado produziu histórico idêntico, bit a
+bit, ao de um treino sem interrupção. Ver [12_treino_cnn.md, seção 12.9](12_treino_cnn.md).
+
+Resultado atual: **17 passed** (11 do simulador e 6 da rede).
 
 ## 7.5 O que ainda não foi validado
 

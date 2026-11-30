@@ -36,7 +36,8 @@ Todos os `.bat` ficam na raiz da pasta:
 | `05_testes.bat` | testes automáticos (pytest) |
 | `06_curva_aprendizado.bat` | diz se o banco é grande o bastante |
 | `07_gerar_testes_ood.bat` | três bancos de teste fora da distribuição (ruído, geometria, solo) |
-| `08_treinar_cnn.bat` | treina a rede neural (CNN 1D multitarefa: classe, β e profundidade) e avalia |
+| `08_treinar_cnn.bat` | treina a rede neural (CNN 1D multitarefa: classe, β e profundidade) e avalia. Se parar, rode de novo: continua de onde parou |
+| `09_avaliar_cnn.bat` | avalia a rede já treinada, sem treinar de novo |
 | `RODAR_TUDO.bat` | tudo em sequência, sem perguntas, com registros em `logs\` |
 | `99_github.bat` | liga a pasta ao GitHub e envia as mudanças |
 | `_ambiente.bat` | auxiliar (chamado pelos outros; não precisa rodar) |
@@ -108,8 +109,9 @@ refeitos de forma idêntica, porque a semente fica gravada em `config.json` e em
 - Classificador de referência (Random Forest sobre o refletograma bruto): de 35 % a 47 % de
   acerto em 5 classes conforme o tamanho do treino (1 k a 16 k sinais) (acaso = 20 %), **ainda subindo** com mais
   dados. Por isso o banco padrão tem 10⁵ estacas. Ver [docs/11](docs/11_amostragem.md).
-- **Rede neural (CNN 1D multitarefa):** **65,7 %** de acerto no teste, contra 50,7 % do
-  Random Forest no mesmo banco. Bulbo 96 % e estricção 71 %. Estima β com erro médio de 0,15 e a
+- **Rede neural (CNN 1D multitarefa):** **65,7 %** de acerto no teste com 30 mil estacas, e
+  **68,5 %** com o banco padrão (treino interrompido na época 22; ver
+  [docs/12, seção 12.9](docs/12_treino_cnn.md)), contra cerca de 51 % do Random Forest. Bulbo 96 % e estricção 71 %. Estima β com erro médio de 0,15 e a
   profundidade do defeito com erro médio de 1,4 m. Ver [docs/12](docs/12_treino_cnn.md).
 - **Limiar físico de detecção:** o acerto sobe de cerca de 0,3 para 0,9 quando h/λ passa de
   0,02 para 0,2. Trincas de mm (h/λ < 0,01) são indistinguíveis da estaca íntegra.

@@ -856,28 +856,41 @@ def carregar_banco(pasta, tempo=False, split=None, colunas=COLUNAS_BASICAS):
         cab = next(leitor)
         sel = [i for i, c in enumerate(cab) if colunas is None or c in colunas]
         nomes = [cab[i] for i in sel]
-        rot = [dict(zip(nomes, (lin[i] for i in sel))) for lin in leitor]
+        i_split = cab.index("split") if "split" in cab else None
+        # filtra o split DURANTE a leitura: só as linhas pedidas ficam na memória
+        rot, mascara = [], []
+        for lin in leitor:
+            ok = split is None or (lin[i_split] if i_split is not None else "treino") == split
+            mascara.append(ok)
+            if ok:
+                rot.append(dict(zip(nomes, (lin[i] for i in sel))))
+    m = None if split is None else np.array(mascara, dtype=bool)   # máscara para os sinais
     antigo = os.path.join(pasta, "sinais.npz")
     if os.path.exists(antigo):
         d = np.load(antigo)
         X, y = d["X_refl"], d["y"]
         Xt = d["X_tempo"] if tempo else None
+        if m is not None:
+            X, y = X[m], y[m]
+            Xt = Xt[m] if Xt is not None else None
     else:
+        # lê parte por parte e já descarta as linhas de outros splits:
+        # o pico de memória fica no tamanho do split pedido, não do banco inteiro
         Xs, ys, Xts = [], [], []
-        j = 0
+        j, ini = 0, 0
         while os.path.exists(os.path.join(pasta, "partes", f"parte_{j:04d}.npz")):
             d = np.load(os.path.join(pasta, "partes", f"parte_{j:04d}.npz"))
-            Xs.append(d["X_refl"].astype(np.float32)); ys.append(d["y"])
+            yj = d["y"]
+            mj = slice(None) if m is None else m[ini:ini + len(yj)]
+            Xs.append(d["X_refl"][mj].astype(np.float32)); ys.append(yj[mj])
             if tempo:
-                Xts.append(d["X_tempo"].astype(np.float32))
+                Xts.append(d["X_tempo"][mj].astype(np.float32))
+            ini += len(yj)
             j += 1
-        X, y = np.concatenate(Xs), np.concatenate(ys)
-        Xt = np.concatenate(Xts) if tempo else None
-    if split is not None:
-        m = np.array([r.get("split", "treino") == split for r in rot])
-        X, y = X[m], y[m]
-        Xt = Xt[m] if Xt is not None else None
-        rot = [r for r, mi in zip(rot, m) if mi]
+        X = np.concatenate(Xs) if Xs else np.zeros((0, 512), np.float32)
+        y = np.concatenate(ys) if ys else np.zeros(0, np.int64)
+        del Xs
+        Xt = np.concatenate(Xts) if tempo and Xts else None
     out = dict(X_refl=X, y=y, rot=rot)
     if Xt is not None:
         out["X_tempo"] = Xt

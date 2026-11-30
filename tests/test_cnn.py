@@ -61,3 +61,30 @@ def test_um_passo_de_treino_reduz_a_perda():
         l0 = L.item() if l0 is None else l0
         opt.zero_grad(); L.backward(); opt.step()
     assert L.item() < l0
+
+
+def _rodar(*args):
+    import subprocess
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = subprocess.run([sys.executable, *args], cwd=raiz, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return r.stdout
+
+
+def test_retomada_e_arquivamento(tmp_path):
+    """
+    1) treino concluído + rodar de novo → retoma o estado e vai direto à avaliação;
+    2) pasta só com modelo.pt + historico.csv (versão antiga) → guardada em _v1.
+    """
+    banco, saida = str(tmp_path / "b"), str(tmp_path / "r")
+    _rodar("simulador_pit.py", "gerar", "--n", "100", "--realizacoes", "1", "--saida", banco,
+           "--nproc", "1", "--sem-tempo", "--tam-parte", "100")
+    comuns = ["treinar_cnn.py", "--banco", banco, "--epocas", "1", "--saida", saida, "--threads", "1"]
+    _rodar(*comuns)
+    assert os.path.exists(os.path.join(saida, "estado_treino.pt"))
+    out = _rodar(*comuns)
+    assert "RETOMANDO" in out and "já estava concluído" in out
+    os.remove(os.path.join(saida, "estado_treino.pt"))          # simula a versão antiga
+    out = _rodar(*comuns)
+    assert "guardados em" in out
+    assert os.path.exists(os.path.join(str(tmp_path / "r_v1"), "modelo.pt"))

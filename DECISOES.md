@@ -206,3 +206,40 @@ no GitHub as atualizações mais recentes.
 Também reconhece o caso em que os arquivos da pasta já são iguais à versão mais nova do GitHub
 (cópia feita pelo Claude) e só atualiza o histórico local, sem tentar mesclar.
 **Onde:** `99_github.bat`; [docs/00](docs/00_guia_rapido.md).
+
+### D31 — Retomada exata do treino a cada época
+**Data:** 2026-11-29
+**Decisão:** `estado_treino.pt` (pesos, otimizador, agenda da taxa de aprendizado, histórico,
+gerador aleatório) é salvo de forma atômica a cada época. Rodar de novo continua da época
+seguinte.
+**Motivo:** o primeiro treino no notebook parou depois de 22 de 30 épocas (cerca de 5 h), por
+falta de RAM, e não podia ser continuado. Verificado: o resultado retomado é idêntico, bit a
+bit, ao de um treino sem interrupção.
+**Onde:** `treinar`; [docs/12, seção 12.9](docs/12_treino_cnn.md).
+
+### D32 — Resultados antigos guardados em `_vN`; treino do artigo refeito do zero
+**Decisão:** resultados que não podem ser continuados são movidos para `resultados_cnn_v1`,
+`_v2`, …. O treino interrompido foi descartado como resultado final (sem "retomada aproximada").
+**Motivo:** o resultado do artigo deve vir de um treino único e reproduzível. O usuário
+autorizou recomeçar do zero.
+**Onde:** `treinar`; `08_treinar_cnn.bat`.
+
+### D33 — Registro em arquivo e proteção contra suspensão
+**Decisão:** `treino.log` com data e hora de cada época, das métricas e de erros ou
+interrupções. No Windows, `SetThreadExecutionState` impede a suspensão durante o treino.
+**Motivo:** a causa da primeira interrupção não ficou registrada; só foi possível deduzi-la
+pelos horários dos arquivos.
+**Onde:** `log`, `impedir_suspensao`, `main`.
+
+### D34 — Redução do uso de memória
+**Decisão:** filtrar o split durante a leitura do CSV e das partes, normalizar sem cópia e
+montar o canal de posição lote a lote.
+**Motivo:** o treino com o banco padrão precisava de 5 a 6 GB e passou a precisar de cerca de
+3 GB (medido: 1,6 → 1,1 GB com 72 000 sinais, dos quais 0,5 GB são do PyTorch).
+**Onde:** `carregar_banco`, `Normalizador`, `com_posicao`; [docs/12, seção 12.9](docs/12_treino_cnn.md).
+
+### D35 — `09_avaliar_cnn.bat`
+**Decisão:** avaliar um modelo salvo sem treinar de novo, com relatório e gráficos completos.
+**Motivo:** permitir avaliar o modelo da época 22 (em `resultados_cnn_v1`) e qualquer modelo
+futuro.
+**Onde:** `09_avaliar_cnn.bat`.

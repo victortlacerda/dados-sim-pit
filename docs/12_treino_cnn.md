@@ -195,6 +195,8 @@ Uma decisão como essa deve ser registrada no `DECISOES.md` antes de mudar o ban
 | Arquivo | Conteúdo |
 |---|---|
 | `modelo.pt` | pesos da melhor época, desvio de normalização, configuração e classes |
+| `estado_treino.pt` | estado completo da última época (pesos, otimizador, agenda da taxa de aprendizado, histórico, gerador aleatório), para retomar |
+| `treino.log` / `avaliacao.log` | registro com data e hora de cada época, das métricas e de qualquer erro |
 | `historico.csv` | por época: perdas (total, classe, β, z), acurácia e erro médio absoluto de β e z/L na validação, taxa de aprendizado e tempo |
 | `curvas_treino.png` | gráfico do histórico |
 | `relatorio.txt`, `metricas.json` | métricas completas do teste e de cada banco OOD |
@@ -202,7 +204,8 @@ Uma decisão como essa deve ser registrada no `DECISOES.md` antes de mudar o ban
 | `detectabilidade.png` | recall por quintis de h/λ e de severidade, para cada tipo de defeito |
 | `predicoes_teste.csv` | por sinal de teste: classe real e prevista, probabilidade, β e z/L reais e previstos |
 
-Para só avaliar um modelo já treinado (em outro banco, por exemplo):
+Para só avaliar um modelo já treinado, sem treinar de novo, use `09_avaliar_cnn.bat` (ou
+`09_avaliar_cnn.bat resultados_cnn_v1` para o modelo de outra pasta). Em linha de comando:
 
 ```
 python treinar_cnn.py --avaliar resultados_cnn/modelo.pt --banco banco_pit --ood banco_ood_ruido
@@ -219,3 +222,55 @@ python treinar_cnn.py --avaliar resultados_cnn/modelo.pt --banco banco_pit --ood
 - **MAE de z:** o erro de localização do defeito, em z/L e em metros.
 - **Detectabilidade × h/λ:** este é o gráfico central para o artigo, porque separa o que é
   limite físico do ensaio do que é limite do modelo.
+
+## 12.9 Treinos longos: retomada, registro, memória e suspensão
+
+Com o banco padrão (240 000 sinais de treino), cada época leva cerca de 13 minutos num notebook
+com 8 threads, e o treino completo leva de 4 a 6 horas. Por isso há quatro proteções.
+
+| Proteção | Como funciona |
+|---|---|
+| **Retomada exata** | A cada época, `estado_treino.pt` guarda pesos, otimizador, agenda da taxa de aprendizado, histórico e o estado do gerador aleatório, gravado de forma atômica. Rodar o mesmo comando de novo continua da época seguinte. Testado: o histórico de um treino interrompido e retomado é **idêntico, bit a bit,** ao de um treino sem interrupção. |
+| **Nada é apagado** | Se a pasta tem resultados que não podem ser continuados (versão anterior do script, parâmetros diferentes ou `--recomecar`), eles são movidos para `resultados_cnn_v1`, `_v2`, … e o treino começa do zero. |
+| **Registro em arquivo** | `treino.log` grava cada época com data e hora, as métricas finais e, se o programa cair, o erro completo. Também registra uma interrupção por Ctrl+C ou o fechamento da janela. O `.bat` copia o registro para `logs\treino_cnn.log`. |
+| **Sem suspensão** | No Windows, o programa pede ao sistema para não entrar em suspensão enquanto treina (`SetThreadExecutionState`), e desfaz o pedido ao terminar. Isso **não** impede a suspensão ao fechar a tampa do notebook. |
+
+**Memória.** O treino com o banco padrão usa **cerca de 3 GB de RAM**: uns 0,5 GB do
+PyTorch, uns 2 GB dos sinais de treino e validação e o restante para a rede. Para chegar
+nisso:
+
+- `carregar_banco` filtra o split durante a leitura do CSV e de cada parte;
+- a normalização é feita no próprio array, sem cópia;
+- o canal de posição é montado lote a lote, em vez de duplicar o banco inteiro.
+
+Medido em 72 000 sinais de treino: o pico caiu de 1,6 GB para 1,1 GB, dos quais 0,5 GB são só
+do PyTorch. **Rode um treino de cada vez**: dois treinos pesados em paralelo (este e o de
+taludes, por exemplo) podem esgotar a RAM.
+
+**Pausa pelo console do Windows.** Clicar dentro da janela do cmd ativa o modo "Selecionar", e
+o Windows **pausa** o programa até alguém apertar Esc. O `.bat` avisa isso na tela.
+
+### Registro: primeiro treino no notebook (29/11/2026)
+
+- **Banco:** padrão (100 000 estacas × 3 ensaios), 30 épocas, 8 threads.
+- **Andamento:** das 11:00 às 15:53, 22 épocas, entre 12,5 e 13,5 min cada, sem pausas.
+- **Interrupção:** o processo parou depois da época 22, por **falta de RAM**: outro treino
+  pesado rodava ao mesmo tempo, e a versão do script na época ainda não tinha as reduções de
+  memória acima. Também não havia retomada nem registro em arquivo, e foi esse episódio que
+  motivou as proteções desta seção.
+- **Modelo salvo (época 22):** validação de 0,692. Avaliado no conjunto de teste do banco de
+  30 000 estacas (seção 12.6), que tem estacas nunca vistas por esse modelo:
+
+| Conjunto | Acurácia | MAE de β (defeitos) | MAE de z |
+|---|---|---|---|
+| teste | **0,685** | 0,115 | 1,21 m |
+| `ood_ruido` | 0,449 | 0,217 | 2,46 m |
+| `ood_geometria` | 0,652 | 0,127 | 2,54 m |
+| `ood_solo` | 0,628 | 0,139 | 1,42 m |
+
+  Recall no teste: íntegra 0,79, estricção 0,75, bulbo 0,96, trinca 0,25 e junta fria 0,68.
+  O banco maior melhorou todos os números em relação à seção 12.6 (0,657 → 0,685 no teste).
+
+- **Decisão:** o treino será refeito **do zero** (os arquivos antigos ficam em
+  `resultados_cnn_v1`), para que o resultado do artigo venha de um treino único e
+  reproduzível, sem emendas.

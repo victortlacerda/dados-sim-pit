@@ -27,14 +27,17 @@ Clique duas vezes em **`RODAR_TUDO.bat`**. Para escolher outro número de amostr
 
 | Etapa | O que deve aparecer | Registro |
 |---|---|---|
-| testes | `16 passed` | `logs\05_testes.log` |
+| testes | `17 passed` | `logs\05_testes.log` |
 | validação | várias linhas `OK` e no fim `VALIDAÇÃO: OK` | `logs\01_validar.log` |
 | figuras | `figuras em figs` | `logs\02_figuras.log` |
 | banco principal | `parte j/50 (... estacas, ... s)` e no fim `[OK] 300000 sinais` | na tela |
 | testes fora da distribuição | três bancos `banco_ood_*` | na tela |
 | baseline | tabela de precisão/recall e matriz de confusão, no teste e nos bancos OOD | `logs\baseline.txt` |
 | curva de aprendizado | tabela n × acurácia e o veredito na última linha | `logs\curva_aprendizado.txt` |
-| rede neural (CNN) | uma linha por época (perda, acurácia de validação, erros de β e z/L) e no fim o relatório do teste e dos bancos OOD | `logs\treino_cnn.txt` e `resultados_cnn\` |
+| rede neural (CNN) | uma linha por época (perda, acurácia de validação, erros de β e z/L) e no fim o relatório do teste e dos bancos OOD; de 4 a 6 h num notebook | `resultados_cnn\treino.log` (copiado para `logs\treino_cnn.log`) |
+
+**Memória:** o treino da rede usa cerca de 3 GB de RAM. Não rode outro treino pesado ao mesmo
+tempo.
 
 `logs\00_resumo.log` registra o horário em que cada etapa terminou.
 
@@ -78,7 +81,8 @@ O significado de cada coluna está em [06_banco_de_dados.md](06_banco_de_dados.m
 | só os testes | `05_testes.bat` |
 | saber se o banco é grande o bastante | `06_curva_aprendizado.bat` |
 | só os testes fora da distribuição | `07_gerar_testes_ood.bat` |
-| treinar a rede neural | `08_treinar_cnn.bat` (pergunta o nº de épocas; `08_treinar_cnn.bat auto 3` para teste rápido) |
+| treinar a rede neural | `08_treinar_cnn.bat` (pergunta o nº de épocas; `08_treinar_cnn.bat auto 3` para teste rápido). Se parar no meio, rode de novo: continua de onde parou |
+| avaliar a rede já treinada, sem treinar de novo | `09_avaliar_cnn.bat` |
 
 ## Sincronizar com o GitHub
 
