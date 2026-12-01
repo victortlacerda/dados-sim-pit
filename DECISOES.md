@@ -275,3 +275,15 @@ Youden e a regressão logística da detecção (AUC, coeficientes padronizados, 
 **Motivo:** separar a falta de detecção da confusão entre tipos de mesmo sinal, e não premiar
 quem "detecta" à custa de falsos alarmes (o Random Forest).
 **Onde:** `analise_detectabilidade.py`; [docs/13, seção 13.2](docs/13_metodo_beta_e_detectabilidade.md).
+
+### D40 — `99_github.bat` junta as mudanças por commit e rebase
+**Data:** 2026-11-30
+**Decisão:** a sincronização passa a ser: baixar, registrar as mudanças locais num commit,
+reaplicá-las sobre a versão do GitHub (rebase) e mostrar só o que sobrar. Sem "S", o commit é
+desfeito e as mudanças ficam só na pasta. Num conflito real, tudo é desfeito.
+**Motivo:** a versão da D30 falhava com "untracked working tree files would be overwritten"
+quando a pasta tinha arquivos novos copiados pelo Claude e, ao mesmo tempo, uma diferença
+legítima (figuras regeneradas no PC). O git recusava, mesmo com arquivos idênticos. Com o
+commit e o rebase, arquivos idênticos se anulam. Testado aqui em três cenários: arquivos
+copiados com figura regenerada, mudança local sem conflito e conflito real.
+**Onde:** `99_github.bat`; [docs/00](docs/00_guia_rapido.md).

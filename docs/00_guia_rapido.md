@@ -95,8 +95,14 @@ O significado de cada coluna está em [06_banco_de_dados.md](06_banco_de_dados.m
   confirmação antes. Bancos, logs, resultados e `.venv` não são tocados.
 - **Nas outras vezes:**
   1. baixa as mudanças do GitHub;
-  2. mostra o que você mudou aqui;
-  3. **só envia se você digitar S**. A resposta padrão é N, que não envia nada.
+  2. junta com o que mudou aqui (arquivos iguais aos do GitHub, como os copiados pelo
+     Claude, são reconhecidos como iguais);
+  3. mostra o que mudou **de verdade** aqui (por exemplo, figuras refeitas no seu PC);
+  4. **só envia se você digitar S**. A resposta padrão é N: a pasta fica atualizada e as suas
+     mudanças continuam só nela.
+- **Conflito real** (o mesmo trecho mudou aqui e no GitHub): tudo volta como estava e nada é
+  enviado.
+- Os avisos `LF will be replaced by CRLF` são normais no Windows e podem ser ignorados.
 
 A pasta `banco_pit` e os outros bancos não sobem para o GitHub (estão no `.gitignore`),
 porque são grandes e podem ser regenerados pela semente.
