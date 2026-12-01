@@ -27,7 +27,7 @@ Clique duas vezes em **`RODAR_TUDO.bat`**. Para escolher outro número de amostr
 
 | Etapa | O que deve aparecer | Registro |
 |---|---|---|
-| testes | `17 passed` | `logs\05_testes.log` |
+| testes | `22 passed` | `logs\05_testes.log` |
 | validação | várias linhas `OK` e no fim `VALIDAÇÃO: OK` | `logs\01_validar.log` |
 | figuras | `figuras em figs` | `logs\02_figuras.log` |
 | banco principal | `parte j/50 (... estacas, ... s)` e no fim `[OK] 300000 sinais` | na tela |
@@ -83,6 +83,8 @@ O significado de cada coluna está em [06_banco_de_dados.md](06_banco_de_dados.m
 | só os testes fora da distribuição | `07_gerar_testes_ood.bat` |
 | treinar a rede neural | `08_treinar_cnn.bat` (pergunta o nº de épocas; `08_treinar_cnn.bat auto 3` para teste rápido). Se parar no meio, rode de novo: continua de onde parou |
 | avaliar a rede já treinada, sem treinar de novo | `09_avaliar_cnn.bat` |
+| comparar com a prática (método β) | `10_metodo_beta.bat` (alguns minutos) |
+| relatório final: comparação dos métodos e limite de detecção | `11_analise_detectabilidade.bat` → abre `resultados_analise\relatorio_analise.md` |
 
 ## Sincronizar com o GitHub
 

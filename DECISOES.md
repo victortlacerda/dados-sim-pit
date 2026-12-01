@@ -243,3 +243,35 @@ montar o canal de posição lote a lote.
 **Motivo:** permitir avaliar o modelo da época 22 (em `resultados_cnn_v1`) e qualquer modelo
 futuro.
 **Onde:** `09_avaliar_cnn.bat`.
+
+### D36 — Método β automático como referência da prática
+**Data:** 2026-11-30
+**Decisão:** implementar o método β de Rausche e Goble (1979) como algoritmo de leitura dos
+mesmos refletogramas: pulso, localização da ponta, janela, remoção de tendência, primeiro
+lobo, β = (1 − a/2)/(1 + a/2) e profundidade do topo.
+**Motivo:** comparar a rede com "o que o engenheiro faz", de forma reproduzível e nos mesmos
+sinais. Avaliado em 3 grupos, porque o método não distingue os tipos de redução.
+**Onde:** `metodo_beta.py`; [docs/13, seção 13.1](docs/13_metodo_beta_e_detectabilidade.md).
+
+### D37 — Parâmetros do método β calibrados no treino
+**Decisão:** limiar, k da tendência e início da busca escolhidos numa grade de 135
+combinações no split de treino. Avaliação só no teste e nos bancos OOD.
+**Motivo:** comparação justa, com o mesmo protocolo da rede. Os ajustes feitos à mão durante o
+desenvolvimento (remoção de tendência só depois do impacto e janela parando antes da ponta)
+corrigiram falhas sistemáticas, vistas nos sinais ideais e na figura de exemplos, e estão
+registrados na seção 13.1.
+**Onde:** `calibrar`; `parametros.json`.
+
+### D38 — Profundidade do método β comparada ao topo do defeito
+**Decisão:** o método β é avaliado contra o topo real do defeito (o que a regra estima), e a
+CNN contra o centro real (o que ela aprendeu).
+**Motivo:** comparar cada método com o seu próprio alvo; comparar o método β com o centro
+inflaria o erro dele em comp/2.
+**Onde:** `metodo_beta.metricas`, `analise_detectabilidade.comparar`.
+
+### D39 — Comparação em 3 grupos, índice de Youden e limiar h/λ₅₀
+**Decisão:** além das 5 classes, reportar a acurácia em 3 grupos, o falso alarme, o índice de
+Youden e a regressão logística da detecção (AUC, coeficientes padronizados, h/λ₅₀).
+**Motivo:** separar a falta de detecção da confusão entre tipos de mesmo sinal, e não premiar
+quem "detecta" à custa de falsos alarmes (o Random Forest).
+**Onde:** `analise_detectabilidade.py`; [docs/13, seção 13.2](docs/13_metodo_beta_e_detectabilidade.md).

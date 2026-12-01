@@ -77,7 +77,15 @@ A retomada **exata** depois de uma interrupção no meio do treino foi verificad
 treino interrompido por Ctrl+C após a 1ª época e retomado produziu histórico idêntico, bit a
 bit, ao de um treino sem interrupção. Ver [12_treino_cnn.md, seção 12.9](12_treino_cnn.md).
 
-Resultado atual: **17 passed** (11 do simulador e 6 da rede).
+Os testes do método β ficam em `tests/test_metodo_beta.py`:
+
+- estaca íntegra ideal → íntegra;
+- bulbo ideal → aumento, com β e topo corretos;
+- estricção ideal → redução, pelo primeiro lobo;
+- fórmula de Rausche e Goble num sinal construído à mão;
+- remoção de tendência (tira a rampa e preserva a reflexão).
+
+Resultado atual: **22 passed** (11 do simulador, 6 da rede e 5 do método β).
 
 ## 7.5 O que ainda não foi validado
 

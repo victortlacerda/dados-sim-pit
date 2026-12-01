@@ -38,6 +38,8 @@ Todos os `.bat` ficam na raiz da pasta:
 | `07_gerar_testes_ood.bat` | três bancos de teste fora da distribuição (ruído, geometria, solo) |
 | `08_treinar_cnn.bat` | treina a rede neural (CNN 1D multitarefa: classe, β e profundidade) e avalia. Se parar, rode de novo: continua de onde parou |
 | `09_avaliar_cnn.bat` | avalia a rede já treinada, sem treinar de novo |
+| `10_metodo_beta.bat` | método β clássico (Rausche e Goble) automático, para comparar com a rede |
+| `11_analise_detectabilidade.bat` | compara os três métodos e mede o limite de detecção do PIT |
 | `RODAR_TUDO.bat` | tudo em sequência, sem perguntas, com registros em `logs\` |
 | `99_github.bat` | liga a pasta ao GitHub e envia as mudanças |
 | `_ambiente.bat` | auxiliar (chamado pelos outros; não precisa rodar) |
@@ -63,6 +65,7 @@ Em Linux/macOS, os mesmos comandos: `python simulador_pit.py validar | exemplos 
 | [10 — Referências](docs/10_referencias.md) | bibliografia, com o que foi tirado de cada uma |
 | [11 — Plano de amostragem](docs/11_amostragem.md) | **quantos dados e como sorteá-los**: Sobol, ensaios repetidos, split por estaca, testes OOD, curva de aprendizado |
 | [12 — Treino da rede neural](docs/12_treino_cnn.md) | por que CNN, arquitetura, aprendizado multitarefa (classe + β + profundidade), procedimento e resultados |
+| [13 — Método β e detectabilidade](docs/13_metodo_beta_e_detectabilidade.md) | **rede × prática** (método β automático) e **limite físico de detecção** (h/λ₅₀) |
 | [DECISOES.md](DECISOES.md) | registro de todas as decisões e correções, com o motivo |
 
 ---
@@ -89,12 +92,14 @@ para **regressão** da severidade, e não só para classificação.
 dados-sim-pit/
 ├── simulador_pit.py        # todo o simulador (comentado, com referência ao capítulo da teoria)
 ├── treinar_cnn.py          # treino e avaliação da rede neural (docs/12)
+├── metodo_beta.py          # método β clássico automático (docs/13)
+├── analise_detectabilidade.py  # comparação dos métodos e limite de detecção (docs/13)
 ├── *.bat                   # automação no Windows
 ├── requirements.txt        # bibliotecas
 ├── tests/                  # testes automáticos (física e rede neural)
 ├── figs/                   # figuras usadas na documentação
 ├── dados/amostra_500/      # banco pequeno de exemplo (500 amostras, semente 2026)
-├── docs/                   # documentação didática (capítulos 00–12)
+├── docs/                   # documentação didática (capítulos 00–13)
 └── DECISOES.md             # registro de decisões
 ```
 
@@ -113,7 +118,11 @@ refeitos de forma idêntica, porque a semente fica gravada em `config.json` e em
   **68,5 %** com o banco padrão (treino interrompido na época 22; ver
   [docs/12, seção 12.9](docs/12_treino_cnn.md)), contra cerca de 51 % do Random Forest. Bulbo 96 % e estricção 71 %. Estima β com erro médio de 0,15 e a
   profundidade do defeito com erro médio de 1,4 m. Ver [docs/12](docs/12_treino_cnn.md).
-- **Limiar físico de detecção:** o acerto sobe de cerca de 0,3 para 0,9 quando h/λ passa de
-  0,02 para 0,2. Trincas de mm (h/λ < 0,01) são indistinguíveis da estaca íntegra.
+- **Rede × prática:** contra o método β de Rausche e Goble aplicado automaticamente nos mesmos
+  sinais, a rede tem índice de Youden de 0,65 contra 0,44, falsos alarmes de 13 % contra 29 %
+  e metade do erro em β. Ver [docs/13](docs/13_metodo_beta_e_detectabilidade.md).
+- **Limite físico de detecção:** 50 % de chance de detecção em h/λ ≈ 0,009 para a rede,
+  contra 0,057 para o método β (defeitos cerca de 6 vezes mais curtos). Abaixo de
+  h/λ ≈ 0,01 (trincas de mm), nenhum método passa de 30 %: é limite do ensaio.
 - **Robustez:** com ruído mais forte que o do treino, a CNN cai para 44 % (o Random Forest cai
   para 36 %). É o principal ponto a melhorar.

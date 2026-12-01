@@ -31,8 +31,10 @@ Cada item abaixo é uma simplificação consciente. No artigo, todas devem ser d
    processamento (capítulos 01 a 05).
 3. **Verificação**: os testes do capítulo 07 e a comparação com sinais reais.
 4. **Banco**: tamanho, distribuição dos parâmetros, onde baixar e como reproduzir.
-5. **Classificadores**: Random Forest de referência × CNN 1D (× método β clássico).
-6. **Detectabilidade**: mapas de acerto por h/λ, C_fuste/Z_0 e SNR. Este é o resultado de maior
+5. **Classificadores**: método β clássico automático × Random Forest × CNN 1D
+   ([13](13_metodo_beta_e_detectabilidade.md)).
+6. **Detectabilidade**: mapas de acerto por h/λ, C_fuste/Z_0 e SNR, e o limiar h/λ₅₀ por
+   regressão logística ([13](13_metodo_beta_e_detectabilidade.md)). Este é o resultado de maior
    valor prático.
 7. **Discussão**: limites físicos do ensaio × limites do modelo.
 

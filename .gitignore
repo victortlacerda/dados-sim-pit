@@ -11,3 +11,6 @@ __pycache__/
 .pytest_cache/
 # resultados de treino locais (modelo e relatorios); referencia documentada em docs/12
 resultados_cnn/
+resultados_cnn_v*/
+resultados_beta/
+resultados_analise/
