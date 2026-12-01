@@ -93,15 +93,13 @@ O significado de cada coluna está em [06_banco_de_dados.md](06_banco_de_dados.m
 - **Na 1ª vez:** liga a pasta ao repositório `victortlacerda/dados-sim-pit`. Os arquivos do
   projeto (código, .bat, docs) passam a ser a versão do GitHub, a mais nova. Ele pede
   confirmação antes. Bancos, logs, resultados e `.venv` não são tocados.
-- **Nas outras vezes:**
-  1. baixa as mudanças do GitHub;
-  2. junta com o que mudou aqui (arquivos iguais aos do GitHub, como os copiados pelo
-     Claude, são reconhecidos como iguais);
-  3. mostra o que mudou **de verdade** aqui (por exemplo, figuras refeitas no seu PC);
-  4. **só envia se você digitar S**. A resposta padrão é N: a pasta fica atualizada e as suas
-     mudanças continuam só nela.
-- **Conflito real** (o mesmo trecho mudou aqui e no GitHub): tudo volta como estava e nada é
-  enviado.
+- **Nas outras vezes:** baixa o GitHub, **mostra** em que a pasta difere dele e pergunta:
+  - **[A] Atualizar do GitHub** (padrão, só apertar Enter): os arquivos do projeto ficam iguais
+    aos do GitHub. É o caso normal, quando o Claude atualizou o projeto. Bancos, resultados,
+    logs e `.venv` não são tocados.
+  - **[E] Enviar** as mudanças feitas aqui. Elas são juntadas com o GitHub; em figuras `.png`, a
+    versão do GitHub prevalece; qualquer outro conflito desfaz tudo e nada é enviado.
+  - **[C] Cancelar.**
 - Os avisos `LF will be replaced by CRLF` são normais no Windows e podem ser ignorados.
 
 A pasta `banco_pit` e os outros bancos não sobem para o GitHub (estão no `.gitignore`),

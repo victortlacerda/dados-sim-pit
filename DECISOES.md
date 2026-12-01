@@ -287,3 +287,16 @@ legítima (figuras regeneradas no PC). O git recusava, mesmo com arquivos idênt
 commit e o rebase, arquivos idênticos se anulam. Testado aqui em três cenários: arquivos
 copiados com figura regenerada, mudança local sem conflito e conflito real.
 **Onde:** `99_github.bat`; [docs/00](docs/00_guia_rapido.md).
+
+### D41 — Atualizar do GitHub como padrão; imagens não são copiadas pela ponte
+**Data:** 2026-11-30
+**Decisão:** o `99_github.bat` mostra as diferenças e oferece [A] atualizar do GitHub
+(padrão), [E] enviar ou [C] cancelar. Em envios, conflitos só em `.png` ficam com a versão do
+GitHub. O Claude não copia mais imagens para o PC pela ponte do app: elas chegam pelo
+`99_github.bat` (opção A).
+**Motivo:** a junção da D40 falhou com conflitos "add/add" nas figuras. A investigação, feita
+reconstruindo aqui o commit do PC a partir dos objetos do git, mostrou que as PNGs gravadas
+pela ponte do app ganham um bloco de metadados de proveniência (chunk `caBX`, 5 758 bytes): a
+imagem é idêntica, mas os bytes não. Como na prática só o Claude altera os arquivos do
+projeto, "atualizar do GitHub" é o caminho natural e não tem conflito.
+**Onde:** `99_github.bat`; [docs/00](docs/00_guia_rapido.md).
