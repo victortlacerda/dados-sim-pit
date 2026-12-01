@@ -83,11 +83,120 @@ O til indica variável padronizada (média 0, desvio 1), de modo que |b_i| compa
 influência de cada variável. A **AUC** mede o quanto essas variáveis físicas explicam o
 acerto: 0,5 é o acaso e 1 é a explicação perfeita.
 
-## 13.3 Resultados de referência (banco de 30 000 estacas × 3, servidor)
+## 13.3 Resultados OFICIAIS (banco padrão, 30/11/2026)
 
-> Estes números vêm do banco e da rede da seção 12.6. Os resultados oficiais do artigo saem do
-> banco padrão (100 000 estacas), rodando `10_` e `11_` no notebook. Eles ficam em
-> `resultados_analise/relatorio_analise.md`.
+**Origem:**
+
+- banco padrão de 100 000 estacas × 3 ensaios, com teste de **30 000 sinais** e bancos OOD de
+  5 000 estacas;
+- rede treinada por 30 épocas no notebook (seção 12.10);
+- método β calibrado no treino (limiar 0,13, k = 3, início em 1,25·w);
+- rodado em 30/11/2026 com `10_` e `11_`.
+
+Arquivos completos: [`resultados_oficiais/`](../resultados_oficiais/relatorio_analise.md).
+
+### Comparação dos métodos (teste, 30 000 sinais)
+
+| Métrica | Método β | Random Forest | **CNN** |
+|---|---|---|---|
+| Acurácia em 5 classes | — | 0,505 | **0,689** |
+| Acurácia em 3 grupos (íntegra / redução / aumento) | 0,533 | 0,680 | **0,815** |
+| Falso alarme em íntegras | 0,331 | 0,548 | **0,229** |
+| Defeitos apontados como defeito | 0,719 | 0,807 | **0,837** |
+| **Índice de Youden** | 0,388 | 0,259 | **0,607** |
+| Detecção de redução de Z | 0,395 | 0,729 | **0,779** |
+| Detecção de aumento de Z (bulbo) | 0,810 | 0,763 | **0,966** |
+| MAE de β nos defeitos | 0,307 | — | **0,115** |
+| Acerto da faixa de β (Rausche e Goble) | 0,396 | — | **0,505** |
+| MAE da profundidade, defeitos detectados | 1,06 m (topo) | — | **0,74 m** (centro) |
+
+| Detecção no grupo certo | Método β | Random Forest | **CNN** |
+|---|---|---|---|
+| íntegra (= 1 − falso alarme) | 0,669 | 0,452 | **0,771** |
+| estricção | 0,637 | 0,881 | **0,980** |
+| bulbo | 0,810 | 0,763 | **0,966** |
+| trinca | 0,162 | **0,571** | 0,461 |
+| junta fria | 0,387 | 0,734 | **0,895** |
+
+![Comparação dos métodos — oficial](../figs/oficial_analise_comparacao.png)
+
+**Fora da distribuição:**
+
+| Conjunto | Método β (acurácia em 3 grupos) | Falso alarme do método β | CNN (acurácia em 5 classes) |
+|---|---|---|---|
+| ruído forte | 0,410 | **0,886** | 0,447 |
+| estacas longas | 0,552 | 0,432 | 0,657 |
+| solo mais amortecido | 0,523 | 0,447 | 0,640 |
+
+### Limite de detecção
+
+| Método | AUC | **h/λ₅₀** | log10(h/λ) | \|R\| | SNR | C_fuste/Z0 | z/L |
+|---|---|---|---|---|---|---|---|
+| Método β | 0,794 | **0,068** | +1,29 | +0,42 | −0,03 | +0,07 | +0,08 |
+| Random Forest | 0,736 | (0,002)² | +0,73 | +0,40 | −0,16 | −0,22 | −0,05 |
+| **CNN** | **0,930** | **0,005** | +2,22 | +0,93 | +0,35 | −0,23 | −0,13 |
+
+² Artificialmente baixo: o Random Forest "detecta" chutando defeito em 55 % das íntegras.
+
+| Faixa de h/λ | Defeitos | CNN | Método β |
+|---|---|---|---|
+| < 0,01 | 5 895 | 0,455 | 0,160 |
+| 0,01 – 0,03 | 1 317 | 0,730 | 0,194 |
+| 0,03 – 0,1 | 5 178 | 0,921 | 0,417 |
+| 0,1 – 0,3 | 6 066 | 0,976 | 0,747 |
+| > 0,3 | 5 544 | 0,988 | 0,735 |
+
+![Detecção × variáveis — oficial](../figs/oficial_analise_detectabilidade.png)
+
+![Mapa h/λ × |R| — oficial](../figs/oficial_analise_mapa_hl_R.png)
+
+Dentro do grupo "redução", entre os defeitos que a CNN detectou como redução:
+
+| Real \ previsto | estricção | trinca | junta fria |
+|---|---|---|---|
+| estricção | **0,76** | 0,01 | 0,22 |
+| trinca | 0,02 | **0,59** | 0,38 |
+| junta fria | 0,09 | 0,14 | **0,77** |
+
+### Leitura dos resultados oficiais
+
+1. **A rede supera a prática em todas as métricas:**
+   - índice de Youden de 0,61 contra 0,39;
+   - acurácia em 3 grupos de 0,82 contra 0,53;
+   - erro em β quase três vezes menor (0,115 contra 0,307);
+   - profundidade 30 % mais precisa (0,74 m contra 1,06 m);
+   - menos falsos alarmes (23 % contra 33 %).
+2. **A rede enxerga defeitos cerca de 14 vezes mais curtos:** o h/λ₅₀ é de 0,005 contra 0,068.
+   Entre h/λ = 0,03 e 0,1, ela detecta 92 % dos defeitos, e o método β, 42 %.
+3. **O método β depende de quase tudo dar certo.**
+   - Calibração (`resultados_beta/parametros.json`): sem descontar a resposta do solo, ele não
+     passa de 34 % de acurácia; descontando, chega a 53 %. É a etapa mais subjetiva da leitura
+     manual.
+   - Ruído forte: ele acusa defeito em 89 % das estacas íntegras.
+   - Defeitos muito fortes (|R| ≈ 0,4): a detecção dele **cai** (gráfico de |R|), porque o
+     primeiro lobo forte se sobrepõe às reflexões múltiplas e às da ponta.
+4. **Abaixo de h/λ ≈ 0,01 o limite é físico, mas não absoluto.** A rede ainda detecta 45 % dos
+   defeitos mais finos, contra uma taxa de falso alarme de 23 % nas íntegras. Há informação,
+   mas pouca. O método β fica em 16 %, perto do próprio falso alarme.
+5. **Troca entre detecção e falso alarme.** Comparada ao treino com 30 000 estacas (seção
+   13.4), a rede treinada no banco maior detecta mais trincas (0,46 contra 0,30), mas com mais
+   falsos alarmes (0,23 contra 0,13). O ponto de operação pode ser escolhido pelo limiar de
+   probabilidade (a coluna `prob_prevista` está em `predicoes_teste.csv`). Uma curva ROC é o
+   próximo passo natural para o artigo.
+6. **De 5 classes para 3 grupos, a CNN sobe de 0,689 para 0,815.** O "erro" restante é,
+   sobretudo, trocar o tipo dentro do grupo "redução": estricção × junta fria (22 %) e
+   trinca × junta fria (38 %). As três refletem com o mesmo sinal.
+7. **O que influi na detecção** (coeficientes da CNN): h/λ (+2,22) ≫ |R| (+0,93) > ruído
+   (+0,35) > amortecimento do solo (−0,23) > profundidade (−0,13). **A geometria do defeito em
+   relação ao pulso domina.** A recomendação prática que sai daqui: pulsos mais curtos
+   (martelo mais leve ou ponteira mais dura) aumentam h/λ e a chance de detecção.
+
+![Método β — exemplos no banco oficial](../figs/oficial_beta_exemplos.png)
+
+## 13.4 Resultados de referência (banco de 30 000 estacas × 3, servidor)
+
+> Números do desenvolvimento, com o banco e a rede da seção 12.6. Os resultados **oficiais**
+> estão na seção 13.3.
 
 ### Comparação dos métodos (teste, 9 000 sinais)
 
@@ -141,7 +250,7 @@ atribui:
 | trinca | 0,02 | **0,51** | 0,46 |
 | junta fria | 0,13 | 0,14 | **0,72** |
 
-## 13.4 Leitura dos resultados
+## 13.5 Leitura dos resultados de referência (servidor)
 
 1. **A rede supera a prática em tudo o que importa.**
    - Índice de Youden de 0,65, contra 0,44 do método β.
@@ -163,7 +272,7 @@ atribui:
 6. **Para a prática:** um pulso mais curto (martelo mais leve ou ponteira mais dura) reduz λ e
    aumenta h/λ. É a recomendação física que sai deste mapa.
 
-## 13.5 Limitações desta comparação
+## 13.6 Limitações desta comparação
 
 - O método β automático é **uma** implementação reproduzível da leitura manual, com três
   parâmetros calibrados. Um especialista humano experiente pode fazer melhor em casos
@@ -174,7 +283,7 @@ atribui:
 - Todos os números são em sinais sintéticos. A validação com sinais reais é o próximo passo
   (capítulo 09).
 
-## 13.6 Arquivos gerados
+## 13.7 Arquivos gerados
 
 | Pasta | Arquivo | Conteúdo |
 |---|---|---|
@@ -182,6 +291,7 @@ atribui:
 | | `relatorio.txt`, `metricas.json` | métricas no teste e nos bancos OOD |
 | | `predicoes_teste.csv`, `predicoes_<ood>.csv` | por sinal: grupo, β e topo do defeito, reais e estimados; amplitude do lobo e largura do pulso |
 | | `exemplos.png`, `metodo_beta.log` | uma estaca por classe, como o método a leu; registro |
+| `resultados_oficiais/` (no GitHub) | `relatorio_analise.md`, `metricas_analise.json`, `metricas_metodo_beta.json`, `relatorio_cnn.txt` | cópia dos resultados oficiais (seção 13.3) |
 | `resultados_analise/` | `relatorio_analise.md` | **relatório pronto** com todas as tabelas e figuras (abre no navegador ou no VS Code) |
 | | `metricas_analise.json` | as mesmas métricas, em formato de máquina |
 | | `comparacao_metodos.png`, `detectabilidade_variaveis.png`, `mapa_hl_R.png` | figuras |

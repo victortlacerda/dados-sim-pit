@@ -1,0 +1,101 @@
+{
+  "comparacao": [
+    {
+      "metodo": "Método β",
+      "n": 30000,
+      "acuracia_3grupos": 0.5328,
+      "falso_alarme_integras": 0.331,
+      "defeito_detectado_como_defeito": 0.7193333333333334,
+      "youden": 0.38833333333333336,
+      "deteccao_reducao": 0.39511111111111114,
+      "deteccao_aumento": 0.8096666666666666,
+      "deteccao_por_classe": {
+        "integra": 0.669,
+        "estriccao": 0.6368333333333334,
+        "bulbo": 0.8096666666666666,
+        "trinca": 0.162,
+        "junta_fria": 0.3865
+      },
+      "mae_beta_defeitos": 0.3068851994041534,
+      "acerto_faixa_beta": 0.3962333333333333,
+      "mae_z_m_detectados": 1.0576608537103593
+    },
+    {
+      "metodo": "Random Forest",
+      "n": 30000,
+      "acuracia_5classes": 0.5049,
+      "acuracia_3grupos": 0.6801333333333334,
+      "falso_alarme_integras": 0.5478333333333333,
+      "defeito_detectado_como_defeito": 0.8070833333333334,
+      "youden": 0.2592500000000001,
+      "deteccao_reducao": 0.7286111111111111,
+      "deteccao_aumento": 0.7626666666666667,
+      "deteccao_por_classe": {
+        "integra": 0.45216666666666666,
+        "estriccao": 0.8808333333333334,
+        "bulbo": 0.7626666666666667,
+        "trinca": 0.5711666666666667,
+        "junta_fria": 0.7338333333333333
+      }
+    },
+    {
+      "metodo": "CNN",
+      "n": 30000,
+      "acuracia_5classes": 0.6889,
+      "acuracia_3grupos": 0.8145,
+      "falso_alarme_integras": 0.22916666666666666,
+      "defeito_detectado_como_defeito": 0.8365416666666666,
+      "youden": 0.607375,
+      "deteccao_reducao": 0.7785555555555556,
+      "deteccao_aumento": 0.966,
+      "deteccao_por_classe": {
+        "integra": 0.7708333333333334,
+        "estriccao": 0.9798333333333333,
+        "bulbo": 0.966,
+        "trinca": 0.4605,
+        "junta_fria": 0.8953333333333333
+      },
+      "mae_beta_defeitos": 0.11462061673939783,
+      "acerto_faixa_beta": 0.5051,
+      "mae_z_m_detectados": 0.743111627542412
+    }
+  ],
+  "logistica": {
+    "Método β": {
+      "coeficientes_padronizados": {
+        "log10(h/λ)": 1.290411450167308,
+        "|R|": 0.418957549229758,
+        "SNR (dB)": -0.0269500511552244,
+        "C_fuste/Z0": 0.07452584931098444,
+        "z/L": 0.08489744628051553
+      },
+      "auc": 0.7944291110152772,
+      "hl_50": 0.06779458661761903,
+      "n": 24000
+    },
+    "Random Forest": {
+      "coeficientes_padronizados": {
+        "log10(h/λ)": 0.7327890252972165,
+        "|R|": 0.3964376286281764,
+        "SNR (dB)": -0.15932946708760226,
+        "C_fuste/Z0": -0.22412259720025088,
+        "z/L": -0.0469589906213348
+      },
+      "auc": 0.7358192856484138,
+      "hl_50": 0.0021779904012386047,
+      "n": 24000
+    },
+    "CNN": {
+      "coeficientes_padronizados": {
+        "log10(h/λ)": 2.216209409719614,
+        "|R|": 0.9275265003625678,
+        "SNR (dB)": 0.3474841388780192,
+        "C_fuste/Z0": -0.22932980978672451,
+        "z/L": -0.13392775886567965
+      },
+      "auc": 0.9295261788903894,
+      "hl_50": 0.004528288672756263,
+      "n": 24000
+    }
+  }
+}

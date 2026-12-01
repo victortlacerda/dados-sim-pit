@@ -1,0 +1,186 @@
+{
+  "parametros": {
+    "limiar": 0.13,
+    "tendencia": 3,
+    "inicio": 1.25,
+    "acuracia": 0.5353
+  },
+  "conjuntos": [
+    {
+      "conjunto": "teste (mesma distribuição)",
+      "n": 30000,
+      "acuracia_3grupos": 0.5328,
+      "recall_grupo": {
+        "integra": 0.669,
+        "reducao": 0.39511111111111114,
+        "aumento": 0.8096666666666666
+      },
+      "precisao_grupo": {
+        "integra": 0.3733953488372093,
+        "reducao": 0.8047980083738825,
+        "aumento": 0.4665322193412081
+      },
+      "matriz_3grupos": [
+        [
+          4014,
+          809,
+          1177
+        ],
+        [
+          6510,
+          7112,
+          4378
+        ],
+        [
+          226,
+          916,
+          4858
+        ]
+      ],
+      "acerto_por_classe_original": {
+        "integra": 0.669,
+        "estriccao": 0.6368333333333334,
+        "bulbo": 0.8096666666666666,
+        "trinca": 0.162,
+        "junta_fria": 0.3865
+      },
+      "falso_alarme_integras": 0.33099999999999996,
+      "mae_beta_defeitos": 0.3068853529478733,
+      "acerto_faixa_beta": 0.39626666666666666,
+      "mae_zrel_detectados": 0.07061785946969436,
+      "mae_z_m_detectados": 1.057662612018934
+    },
+    {
+      "conjunto": "fora da distribuição: banco_ood_ruido",
+      "n": 5000,
+      "acuracia_3grupos": 0.4098,
+      "recall_grupo": {
+        "integra": 0.114,
+        "reducao": 0.454,
+        "aumento": 0.573
+      },
+      "precisao_grupo": {
+        "integra": 0.4028268551236749,
+        "reducao": 0.6328996282527881,
+        "aumento": 0.22339181286549709
+      },
+      "matriz_3grupos": [
+        [
+          114,
+          373,
+          513
+        ],
+        [
+          159,
+          1362,
+          1479
+        ],
+        [
+          10,
+          417,
+          573
+        ]
+      ],
+      "acerto_por_classe_original": {
+        "integra": 0.114,
+        "estriccao": 0.471,
+        "bulbo": 0.573,
+        "trinca": 0.421,
+        "junta_fria": 0.47
+      },
+      "falso_alarme_integras": 0.886,
+      "mae_beta_defeitos": 0.40542488450612796,
+      "acerto_faixa_beta": 0.2172,
+      "mae_zrel_detectados": 0.22483873080625758,
+      "mae_z_m_detectados": 3.6169945881710306
+    },
+    {
+      "conjunto": "fora da distribuição: banco_ood_geometria",
+      "n": 5000,
+      "acuracia_3grupos": 0.552,
+      "recall_grupo": {
+        "integra": 0.568,
+        "reducao": 0.4676666666666667,
+        "aumento": 0.789
+      },
+      "precisao_grupo": {
+        "integra": 0.3754130865829478,
+        "reducao": 0.7803114571746385,
+        "aumento": 0.46714031971580816
+      },
+      "matriz_3grupos": [
+        [
+          568,
+          221,
+          211
+        ],
+        [
+          908,
+          1403,
+          689
+        ],
+        [
+          37,
+          174,
+          789
+        ]
+      ],
+      "acerto_por_classe_original": {
+        "integra": 0.568,
+        "estriccao": 0.705,
+        "bulbo": 0.789,
+        "trinca": 0.231,
+        "junta_fria": 0.467
+      },
+      "falso_alarme_integras": 0.43200000000000005,
+      "mae_beta_defeitos": 0.2916028996550504,
+      "acerto_faixa_beta": 0.3896,
+      "mae_zrel_detectados": 0.0793767396142985,
+      "mae_z_m_detectados": 2.214708615261079
+    },
+    {
+      "conjunto": "fora da distribuição: banco_ood_solo",
+      "n": 5000,
+      "acuracia_3grupos": 0.5226,
+      "recall_grupo": {
+        "integra": 0.553,
+        "reducao": 0.43166666666666664,
+        "aumento": 0.765
+      },
+      "precisao_grupo": {
+        "integra": 0.3913658881811748,
+        "reducao": 0.7649143532191376,
+        "aumento": 0.40390707497360084
+      },
+      "matriz_3grupos": [
+        [
+          553,
+          205,
+          242
+        ],
+        [
+          818,
+          1295,
+          887
+        ],
+        [
+          42,
+          193,
+          765
+        ]
+      ],
+      "acerto_por_classe_original": {
+        "integra": 0.553,
+        "estriccao": 0.612,
+        "bulbo": 0.765,
+        "trinca": 0.24,
+        "junta_fria": 0.443
+      },
+      "falso_alarme_integras": 0.44699999999999995,
+      "mae_beta_defeitos": 0.32362650571193763,
+      "acerto_faixa_beta": 0.3678,
+      "mae_zrel_detectados": 0.09921476709975428,
+      "mae_z_m_detectados": 1.537625167451381
+    }
+  ]
+}

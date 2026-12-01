@@ -1,0 +1,71 @@
+=== teste (mesma distribuição) — 30000 sinais ===
+acurácia 0.689 | F1 macro 0.680
+     classe  precisão  recall     F1       n
+    integra     0.541   0.771  0.636    6000
+  estriccao     0.878   0.748  0.808    6000
+      bulbo     0.972   0.966  0.969    6000
+     trinca     0.456   0.274  0.342    6000
+ junta_fria     0.607   0.686  0.645    6000
+matriz de confusão (linhas = real, colunas = prevista):
+               integra  estriccao      bulbo     trinca junta_fria
+    integra       4625         37         39       1069        230
+  estriccao         70       4486         51         78       1315
+      bulbo         68         36       5796         45         55
+     trinca       3205         60         32       1641       1062
+ junta_fria        580        489         48        764       4119
+β (Rausche-Goble): MAE 0.121 em todos, 0.115 só nos defeitos | acerto da faixa de β: 0.505
+profundidade do defeito: MAE 0.080 em z/L ≈ 1.18 m
+
+=== fora da distribuição: banco_ood_ruido — 5000 sinais ===
+acurácia 0.447 | F1 macro 0.429
+     classe  precisão  recall     F1       n
+    integra     0.384   0.276  0.321    1000
+  estriccao     0.521   0.636  0.573    1000
+      bulbo     0.603   0.743  0.666    1000
+     trinca     0.368   0.177  0.239    1000
+ junta_fria     0.300   0.405  0.345    1000
+matriz de confusão (linhas = real, colunas = prevista):
+               integra  estriccao      bulbo     trinca junta_fria
+    integra        276        114        110        168        332
+  estriccao         37        636        112         22        193
+      bulbo         37        120        743         18         82
+     trinca        232        123        132        177        336
+ junta_fria        137        227        135         96        405
+β (Rausche-Goble): MAE 0.220 em todos, 0.225 só nos defeitos | acerto da faixa de β: 0.385
+profundidade do defeito: MAE 0.167 em z/L ≈ 2.50 m
+
+=== fora da distribuição: banco_ood_geometria — 5000 sinais ===
+acurácia 0.657 | F1 macro 0.651
+     classe  precisão  recall     F1       n
+    integra     0.506   0.790  0.617    1000
+  estriccao     0.885   0.663  0.758    1000
+      bulbo     0.983   0.934  0.958    1000
+     trinca     0.414   0.259  0.319    1000
+ junta_fria     0.573   0.639  0.604    1000
+matriz de confusão (linhas = real, colunas = prevista):
+               integra  estriccao      bulbo     trinca junta_fria
+    integra        790         10          1        162         37
+  estriccao         28        663          8         22        279
+      bulbo         24         16        934         12         14
+     trinca        580         13          2        259        146
+ junta_fria        138         47          5        171        639
+β (Rausche-Goble): MAE 0.134 em todos, 0.131 só nos defeitos | acerto da faixa de β: 0.482
+profundidade do defeito: MAE 0.089 em z/L ≈ 2.49 m
+
+=== fora da distribuição: banco_ood_solo — 5000 sinais ===
+acurácia 0.640 | F1 macro 0.634
+     classe  precisão  recall     F1       n
+    integra     0.512   0.706  0.593    1000
+  estriccao     0.816   0.696  0.751    1000
+      bulbo     0.944   0.920  0.932    1000
+     trinca     0.420   0.271  0.329    1000
+ junta_fria     0.528   0.605  0.564    1000
+matriz de confusão (linhas = real, colunas = prevista):
+               integra  estriccao      bulbo     trinca junta_fria
+    integra        706         17          5        191         81
+  estriccao         23        696         12         27        242
+      bulbo         35         13        920         12         20
+     trinca        485         28         18        271        198
+ junta_fria        131         99         20        145        605
+β (Rausche-Goble): MAE 0.139 em todos, 0.133 só nos defeitos | acerto da faixa de β: 0.478
+profundidade do defeito: MAE 0.092 em z/L ≈ 1.37 m

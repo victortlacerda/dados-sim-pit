@@ -99,6 +99,7 @@ dados-sim-pit/
 ├── tests/                  # testes automáticos (física e rede neural)
 ├── figs/                   # figuras usadas na documentação
 ├── dados/amostra_500/      # banco pequeno de exemplo (500 amostras, semente 2026)
+├── resultados_oficiais/    # relatórios e métricas oficiais do artigo (docs/13, seção 13.3)
 ├── docs/                   # documentação didática (capítulos 00–13)
 └── DECISOES.md             # registro de decisões
 ```
@@ -107,22 +108,25 @@ Os bancos grandes (`banco_pit/`, `banco_ood_*/`) **não** vão para o GitHub. El
 refeitos de forma idêntica, porque a semente fica gravada em `config.json` e em cada linha de
 `rotulos.csv`.
 
-## Situação atual
+## Situação atual (resultados oficiais, 30/11/2026)
 
-- Validação física: **OK** (chegada da ponta em 2L/c com erro de 0,00 %, sinais das reflexões
-  corretos e convergência da malha < 0,4 %). Ver [docs/07](docs/07_validacao.md).
-- Classificador de referência (Random Forest sobre o refletograma bruto): de 35 % a 47 % de
-  acerto em 5 classes conforme o tamanho do treino (1 k a 16 k sinais) (acaso = 20 %), **ainda subindo** com mais
-  dados. Por isso o banco padrão tem 10⁵ estacas. Ver [docs/11](docs/11_amostragem.md).
-- **Rede neural (CNN 1D multitarefa):** **65,7 %** de acerto no teste com 30 mil estacas, e
-  **68,5 %** com o banco padrão (treino interrompido na época 22; ver
-  [docs/12, seção 12.9](docs/12_treino_cnn.md)), contra cerca de 51 % do Random Forest. Bulbo 96 % e estricção 71 %. Estima β com erro médio de 0,15 e a
-  profundidade do defeito com erro médio de 1,4 m. Ver [docs/12](docs/12_treino_cnn.md).
-- **Rede × prática:** contra o método β de Rausche e Goble aplicado automaticamente nos mesmos
-  sinais, a rede tem índice de Youden de 0,65 contra 0,44, falsos alarmes de 13 % contra 29 %
-  e metade do erro em β. Ver [docs/13](docs/13_metodo_beta_e_detectabilidade.md).
-- **Limite físico de detecção:** 50 % de chance de detecção em h/λ ≈ 0,009 para a rede,
-  contra 0,057 para o método β (defeitos cerca de 6 vezes mais curtos). Abaixo de
-  h/λ ≈ 0,01 (trincas de mm), nenhum método passa de 30 %: é limite do ensaio.
-- **Robustez:** com ruído mais forte que o do treino, a CNN cai para 44 % (o Random Forest cai
-  para 36 %). É o principal ponto a melhorar.
+Banco padrão (100 000 estacas × 3 ensaios), teste com 30 000 sinais. Detalhes em
+[docs/13, seção 13.3](docs/13_metodo_beta_e_detectabilidade.md) e em
+[`resultados_oficiais/`](resultados_oficiais/relatorio_analise.md).
+
+| | Método β (prática) | Random Forest | **Rede neural (CNN)** |
+|---|---|---|---|
+| Acurácia em 5 classes | — | 0,505 | **0,689** |
+| Acurácia em 3 grupos | 0,533 | 0,680 | **0,815** |
+| Falso alarme em íntegras | 0,331 | 0,548 | **0,229** |
+| Índice de Youden | 0,388 | 0,259 | **0,607** |
+| Erro médio de β | 0,307 | — | **0,115** |
+| Erro médio da profundidade | 1,06 m | — | **0,74 m** |
+| h/λ com 50 % de detecção | 0,068 | — | **0,005** |
+
+- A **rede supera a prática** em todas as métricas e enxerga defeitos cerca de **14 vezes mais
+  curtos**.
+- **Limite físico:** abaixo de h/λ ≈ 0,01 (trincas de mm), a detecção é baixa para todos os
+  métodos.
+- **Robustez:** com ruído forte, o método β acusa defeito em 89 % das estacas íntegras.
+- Validação física: **OK** ([docs/07](docs/07_validacao.md)); 22 testes automáticos.

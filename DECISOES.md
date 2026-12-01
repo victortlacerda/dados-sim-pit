@@ -300,3 +300,14 @@ pela ponte do app ganham um bloco de metadados de proveniência (chunk `caBX`, 5
 imagem é idêntica, mas os bytes não. Como na prática só o Claude altera os arquivos do
 projeto, "atualizar do GitHub" é o caminho natural e não tem conflito.
 **Onde:** `99_github.bat`; [docs/00](docs/00_guia_rapido.md).
+
+### D42 — Resultados oficiais registrados no repositório
+**Data:** 2026-11-30
+**Decisão:** os relatórios e as métricas do treino oficial (notebook, banco padrão) e da
+análise de detectabilidade foram copiados para `resultados_oficiais/`, e as figuras para
+`figs/oficial_*.png`. Os números de desenvolvimento (servidor, 30 000 estacas) continuam
+documentados à parte, como referência.
+**Motivo:** os resultados do artigo precisam estar versionados e rastreáveis. As pastas
+`resultados_*` locais ficam fora do Git e podem ser refeitas a qualquer momento.
+**Onde:** `resultados_oficiais/`; [docs/12, seção 12.10](docs/12_treino_cnn.md);
+[docs/13, seção 13.3](docs/13_metodo_beta_e_detectabilidade.md).

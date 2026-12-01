@@ -274,3 +274,32 @@ o Windows **pausa** o programa até alguém apertar Esc. O `.bat` avisa isso na 
 - **Decisão:** o treino será refeito **do zero** (os arquivos antigos ficam em
   `resultados_cnn_v1`), para que o resultado do artigo venha de um treino único e
   reproduzível, sem emendas.
+
+## 12.10 Treino OFICIAL (notebook, 29–30/11/2026)
+
+| Item | Valor |
+|---|---|
+| Banco | padrão: 100 000 estacas × 3 ensaios (240 000 sinais de treino, 20 000 de validação, 30 000 de teste) |
+| Duração | 30 épocas em 3 h 42 min (cerca de 7 min por época, 8 threads), sem interrupções, com a versão de baixo consumo de memória |
+| Melhor época | 29 (validação de 0,693). A validação estabilizou em cerca de 0,69 a partir da época 18 |
+| Teste | **acurácia de 0,689**, F1 macro de 0,680 |
+| β | MAE de 0,121 (0,115 só nos defeitos); acerto da faixa de β de 0,505 |
+| Profundidade | MAE de 0,080 em z/L, cerca de 1,18 m |
+
+| Conjunto | Acurácia | MAE de β (defeitos) | MAE de z |
+|---|---|---|---|
+| teste | **0,689** | 0,115 | 1,18 m |
+| `ood_ruido` | 0,447 | 0,225 | 2,50 m |
+| `ood_geometria` | 0,657 | 0,131 | 2,49 m |
+| `ood_solo` | 0,640 | 0,133 | 1,37 m |
+
+Recall no teste: íntegra 0,771, estricção 0,748, bulbo 0,966, trinca 0,274 e junta fria 0,686.
+
+![Curvas do treino oficial](../figs/oficial_cnn_curvas_treino.png)
+
+![Matriz de confusão oficial](../figs/oficial_cnn_matriz_confusao.png)
+
+![Detectabilidade oficial](../figs/oficial_cnn_detectabilidade.png)
+
+A comparação com o método β e com o Random Forest, e o limite de detecção, estão em
+[13_metodo_beta_e_detectabilidade.md, seção 13.3](13_metodo_beta_e_detectabilidade.md).
