@@ -311,3 +311,24 @@ documentados à parte, como referência.
 `resultados_*` locais ficam fora do Git e podem ser refeitas a qualquer momento.
 **Onde:** `resultados_oficiais/`; [docs/12, seção 12.10](docs/12_treino_cnn.md);
 [docs/13, seção 13.3](docs/13_metodo_beta_e_detectabilidade.md).
+
+---
+
+## Decisões de organização (06/12/2026)
+
+### O01 — Estrutura padrão da série artigos-dados (README = introdução + rascunho do artigo; ROADMAP.md; DECISOES.md; docs/; figuras/; referencias/)
+- **Por quê:** deixar todos os repositórios com a mesma cara e o artigo pronto para preencher no formato COBRAMSEG 2026
+- **Onde:** raiz do repositório; regras em docs/COBRAMSEG2026.md
+
+### O02 — O README técnico anterior foi preservado em docs/README_tecnico.md (links corrigidos)
+- **Por quê:** o README da raiz passou a ser o texto do artigo; o manual de uso continua disponível
+- **Onde:** docs/README_tecnico.md
+
+### O03 — figuras/ guarda cópias numeradas na ordem do artigo; os scripts não foram alterados
+- **Por quê:** organizar as imagens sem arriscar quebrar caminhos dos scripts já validados
+- **Onde:** figuras/README.md (índice com legenda, origem e script) e organizar_figuras.py
+
+### O04 — figuras/ com cópias das figuras oficiais de figs/
+- **Por quê:** numeração do artigo sem mexer nos scripts
+- **Onde:** figuras/README.md
+
