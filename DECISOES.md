@@ -317,8 +317,8 @@ documentados à parte, como referência.
 ## Decisões de organização (06/12/2026)
 
 ### O01 — Estrutura padrão da série artigos-dados (README = introdução + rascunho do artigo; ROADMAP.md; DECISOES.md; docs/; figuras/; referencias/)
-- **Por quê:** deixar todos os repositórios com a mesma cara e o artigo pronto para preencher no formato COBRAMSEG 2026
-- **Onde:** raiz do repositório; regras em docs/COBRAMSEG2026.md
+- **Por quê:** deixar todos os repositórios com a mesma cara e o rascunho do artigo pronto para preencher
+- **Onde:** raiz do repositório
 
 ### O02 — O README técnico anterior foi preservado em docs/README_tecnico.md (links corrigidos)
 - **Por quê:** o README da raiz passou a ser o texto do artigo; o manual de uso continua disponível

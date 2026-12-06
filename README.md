@@ -52,11 +52,9 @@ automáticos de integridade e comparar com o **método β** de Rausche e Goble.
 
 ---
 
-# Rascunho do artigo — formato COBRAMSEG 2026
+# Rascunho do artigo
 
-> Regras em [`docs/COBRAMSEG2026.md`](docs/COBRAMSEG2026.md): **4 a 8 páginas**, template oficial, sem divulgação comercial, resumo + abstract, referências ABNT. Texto entre **[colchetes]** indica o que falta escrever; o restante já é texto de rascunho a partir dos resultados do repositório.
-
-**Tema do congresso sugerido:** Fundações / inteligência artificial em geotecnia
+> Texto entre **[colchetes]** indica o que falta escrever; o restante já é texto de rascunho a partir dos resultados do repositório.
 
 **Título:** Detecção de defeitos em estacas pelo ensaio PIT: rede neural treinada em 300 000 refletogramas sintéticos × método β
 
@@ -66,7 +64,7 @@ automáticos de integridade e comparar com o **método β** de Rausche e Goble.
 
 ## RESUMO
 
-[RESUMO — um parágrafo com contexto, objetivo, método, principais números e conclusão; mesmo conteúdo do abstract; conferir o limite de palavras no template (sugestão: até 200 palavras)]
+[RESUMO — um parágrafo com contexto, objetivo, método, principais números e conclusão; mesmo conteúdo do abstract; sugestão: até 200 palavras]
 
 [Rascunho] Foram gerados 300 000 refletogramas sintéticos de estacas íntegras e com defeito pela equação da onda
 unidimensional, variando o tipo, a profundidade e a severidade do defeito, o solo e as condições do ensaio. Uma rede
@@ -124,7 +122,7 @@ ficam perto do limite físico de detecção. Fora da distribuição de treino, c
 
 [REFERÊNCIAS — ABNT NBR 6023, ordem alfabética; só o que for citado no texto. Lista de trabalho em [`referencias/REFERENCIAS.md`](referencias/REFERENCIAS.md)]
 
-## Orçamento de páginas (meta: 8 páginas no template)
+## Orçamento de páginas (estimativa)
 
 | parte | páginas | figuras/tabelas |
 |---|---|---|
